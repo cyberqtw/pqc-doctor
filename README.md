@@ -160,7 +160,7 @@ Result on 2026-12-03: 59/59 passed (`lab/results-20261203.json`; the 38 cases of
 python3 -m unittest discover -s tests       # unit tests (including the 1123 passive capture regression, skipped when the baseline is absent)
 ```
 
-`tests/targets-example.txt` holds public reference targets taken from the 2026-11-23 field test article "[ExtraHop PQC Readiness field test](https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/)" (Traditional Chinese). The passive analysis regression needs your own directory of TSV files extracted with tshark, given in the environment variable `PQC_DOCTOR_PASSIVE_BASE`; it is skipped when unset.
+`tests/targets-example.txt` holds public reference targets taken from the 2026-11-23 field test article "[ExtraHop PQC Readiness field test](https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/)" (Traditional Chinese). The results for the 9 public websites tested on 2026-12-03 are in the [field test summary](#field-test-summary-2026-12-03) above and the [hands-on guide](https://cyberqtw.github.io/pqc-doctor/tutorial.html); the original article is "[Where to start the NSA post-quantum inventory](https://cyberq.tw/2026/12/03/pqc-doctor-hands-on-tutorial/)" (Traditional Chinese). The passive analysis regression needs your own directory of TSV files extracted with tshark, given in the environment variable `PQC_DOCTOR_PASSIVE_BASE`; it is skipped when unset.
 
 ## Out of scope
 

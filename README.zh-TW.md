@@ -156,7 +156,7 @@ python3 lab/run_matrix.py --only nginx --keep
 python3 -m unittest discover -s tests       # 單元測試（含 1123 被動側錄回歸，基準不在時自動略過）
 ```
 
-`tests/targets-example.txt` 是公開參考目標，取自 2026-11-23 的實測文章〈[ExtraHop PQC Readiness 實測](https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/)〉。被動分析回歸需要自備 tshark 抽出的 TSV 目錄，以環境變數 `PQC_DOCTOR_PASSIVE_BASE` 指定，未設定時自動略過。
+`tests/targets-example.txt` 是公開參考目標，取自 2026-11-23 的實測文章〈[ExtraHop PQC Readiness 實測](https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/)〉。2026-12-03 實測的 9 個公開網站結果見上方「實測摘要」與[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)，原文為〈[NSA 要盤點後量子密碼，從哪裡開始？](https://cyberq.tw/2026/12/03/pqc-doctor-hands-on-tutorial/)〉。被動分析回歸需要自備 tshark 抽出的 TSV 目錄，以環境變數 `PQC_DOCTOR_PASSIVE_BASE` 指定，未設定時自動略過。
 
 ## 範圍外
 

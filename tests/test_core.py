@@ -86,6 +86,14 @@ class T(unittest.TestCase):
         self.assertEqual(r["server_sntrup"], ["sntrup761x25519-sha512@openssh.com"])
         self.assertEqual(verdict.ssh(r)["kex"], "pqc_sntrup_only")
 
+    def test_version_matches_pyproject(self):
+        import tomllib
+        from pqc_doctor import __version__
+        pp = pathlib.Path(__file__).resolve().parent.parent / "pyproject.toml"
+        if not pp.is_file():
+            self.skipTest("no pyproject.toml")
+        self.assertEqual(tomllib.loads(pp.read_text())["project"]["version"], __version__)
+
     def test_remedies_load(self):
         allr = remedies.load_all()
         self.assertIn("nginx", allr)

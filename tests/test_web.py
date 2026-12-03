@@ -61,3 +61,24 @@ class InternalBadTarget(unittest.TestCase):
         finally:
             srv.shutdown()
             srv.server_close()
+
+
+class ResolveMessages(unittest.TestCase):
+    def test_messages(self):
+        import socket
+        m = web.resolve_message("ardge.ai", socket.EAI_NODATA, "zh")
+        self.assertIn("沒有 A 或 AAAA 紀錄", m)
+        self.assertNotIn("Errno", m)
+        self.assertIn("no A or AAAA record", web.resolve_message("ardge.ai", socket.EAI_NODATA, "en"))
+        self.assertIn("請確認拼字", web.resolve_message("x.example", socket.EAI_NONAME))
+        self.assertIn("稍後再試", web.resolve_message("x.example", socket.EAI_AGAIN))
+        self.assertEqual(web.resolve_message("x.example", -999, "en"), "Cannot resolve x.example.")
+
+    def test_policy_uses_message(self):
+        from unittest import mock
+        import socket
+        with mock.patch("socket.getaddrinfo", side_effect=socket.gaierror(socket.EAI_NODATA, "Name has no usable address")):
+            with self.assertRaises(web.ResolveError) as c:
+                web.Policy([]).resolve("ardge.ai", 443)
+        self.assertNotIn("Errno", str(c.exception))
+        self.assertEqual(c.exception.kind, "fail")

@@ -5,7 +5,7 @@
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.4.3（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文；被動分析可依來源 IP 認出設備；IIS 修補條目已在 Windows Server 2025 實測；網頁版可直接貼上完整網址）。授權 Apache-2.0。
+狀態：v0.4.4（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文；被動分析可依來源 IP 認出設備；IIS 修補條目已在 Windows Server 2025 實測；網頁版可直接貼上完整網址，人機驗證通過後 30 分鐘內免再驗證）。授權 Apache-2.0。
 
 - 線上檢測：https://pqc.cyberq.tw/ （不用安裝，一次檢查一個網域的 443 埠；即本專案的 `serve --public`，由 CyberQ 賽博客營運）
 - 專案網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫、本機報告檢視器、[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)；英文版在 https://cyberqtw.github.io/pqc-doctor/en/ ；不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
@@ -81,7 +81,7 @@ claude --mcp-config lab/mcp.json
 | 目標 | 只收網域（國際化網域轉 punycode），不收 IP；只檢測 443；不提供 SSH（SSH 探測會發起登入，對方會當成暴力破解） |
 | 位址 | 解析結果只要有一個不是公網位址就拒絕，沒有 `--allow` 例外 |
 | 人機驗證 | Cloudflare Turnstile，伺服器端 siteverify，失敗一律拒絕；secret 只能用環境變數 `PQC_TURNSTILE_SECRET` 提供 |
-| 次數 | 每個來源每 10 分鐘 5 次、每天 20 次；同一網域每天實際檢測 10 次（`--per-target-day`）；全站每天 500 次（`--daily-budget`）；同時 2 個 |
+| 次數 | 每個來源每 10 分鐘 10 次、每天 50 次（`--ip-10min`、`--ip-day`；讀取快取與查不到位址的網域不計）；人機驗證通過後 30 分鐘內免再驗證（`--pass-minutes`，綁定來源 IP 的簽章 cookie）；同一網域每天實際檢測 10 次（`--per-target-day`）；全站每天 500 次（`--daily-budget`）；同時 2 個 |
 | 快取 | 同一網域與設定檔的結果快取 15 分鐘，命中不占網域與全站額度 |
 | 來源 IP | 只有直接連線來自 `--trust-proxy`（預設本機，例如同機的 cloudflared）時才採用 `CF-Connecting-IP` |
 | 排除名單 | `--exclude-file`，每行一個網域，含子網域；每次請求重新讀取 |

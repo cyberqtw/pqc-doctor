@@ -33,6 +33,8 @@ MSG = {
         "sitekey": "Turnstile site key；secret 由環境變數 PQC_TURNSTILE_SECRET 提供",
         "no_ts": "停用 Turnstile（只限測試）", "trust_proxy": "信任其 CF-Connecting-IP 的直接連線來源 CIDR，預設只有本機",
         "budget": "每天實際檢測總數上限", "per_target": "同一網域每天實際檢測上限",
+        "ip_10min": "每個來源 IP 每 10 分鐘檢測上限", "ip_day": "每個來源 IP 每天檢測上限",
+        "pass_min": "Turnstile 通過後免再驗證的分鐘數（cookie），0 表示每次都驗證",
         "exclude": "排除名單（每行一個網域，含子網域）", "kill": "此檔案存在時暫停檢測",
         "audit": "稽核紀錄目錄（每天一個 JSONL）", "retention": "稽核紀錄保存天數",
         "contact": "排除申請與濫用通報的聯絡方式，顯示在條款頁",
@@ -67,6 +69,8 @@ MSG = {
         "sitekey": "Turnstile site key; the secret comes from the environment variable PQC_TURNSTILE_SECRET",
         "no_ts": "disable Turnstile (testing only)", "trust_proxy": "CIDR of direct peers whose CF-Connecting-IP is trusted; only localhost by default",
         "budget": "maximum actual scans per day", "per_target": "maximum actual scans per domain per day",
+        "ip_10min": "maximum checks per source IP per 10 minutes", "ip_day": "maximum checks per source IP per day",
+        "pass_min": "minutes a passed Turnstile check stays valid (cookie); 0 verifies every check",
         "exclude": "exclusion list (one domain per line, subdomains included)", "kill": "pause scanning while this file exists",
         "audit": "audit log directory (one JSONL file per day)", "retention": "days to keep audit logs",
         "contact": "contact for opt-out requests and abuse reports, shown on the terms page",
@@ -193,6 +197,7 @@ def cmd_serve(args):
         if args.insecure_no_turnstile:
             secret = None
         guard = public.Guard(daily_budget=args.daily_budget, per_target_day=args.per_target_day,
+                             ip_10min=args.ip_10min, ip_day=args.ip_day, pass_ttl=max(args.pass_minutes, 0) * 60,
                              exclude_file=args.exclude_file, kill_file=args.kill_file, audit_dir=args.audit_dir,
                              retention_days=args.retention_days, turnstile_secret=secret)
         public_url = (args.public_url or "").rstrip("/")
@@ -263,6 +268,9 @@ def main(argv=None):
     p.add_argument("--trust-proxy", action="append", help=m["trust_proxy"])
     p.add_argument("--daily-budget", type=int, default=500, help=m["budget"])
     p.add_argument("--per-target-day", type=int, default=10, help=m["per_target"])
+    p.add_argument("--ip-10min", type=int, default=10, help=m["ip_10min"])
+    p.add_argument("--ip-day", type=int, default=50, help=m["ip_day"])
+    p.add_argument("--pass-minutes", type=int, default=30, help=m["pass_min"])
     p.add_argument("--exclude-file", help=m["exclude"])
     p.add_argument("--kill-file", help=m["kill"])
     p.add_argument("--audit-dir", help=m["audit"])

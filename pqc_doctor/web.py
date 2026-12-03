@@ -12,6 +12,7 @@
 """
 
 import html
+import http.cookies
 import ipaddress
 import json
 import pathlib
@@ -36,6 +37,7 @@ CSP_PUBLIC = (f"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; s
 # 公開首頁的表單指令碼（CSP 不允許內嵌，由 /static/pqc-form.js 提供）：
 # 人機驗證完成前按鈕停用；送出後顯示「檢測中」避免重複送出；從上一頁返回時重設驗證（權杖只能用一次）。
 FORM_JS_NAME = "pqc-form.js"
+PASS_COOKIE = "pqc_pass"
 FORM_JS = b"""(function () {
   "use strict";
   function each(fn) { Array.prototype.forEach.call(document.querySelectorAll("form[data-pqc] button"), fn); }
@@ -53,8 +55,8 @@ FORM_JS = b"""(function () {
   });
   window.addEventListener("pageshow", function (ev) {
     if (!ev.persisted) { return; }
-    each(wait);
-    if (window.turnstile) { window.turnstile.reset(); }
+    if (window.turnstile && document.querySelector(".cf-turnstile")) { each(wait); window.turnstile.reset(); }
+    else { each(function (b) { b.disabled = false; b.textContent = b.getAttribute("data-label"); }); }
   });
 })();
 """
@@ -94,13 +96,32 @@ class Policy:
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except socket.gaierror as e:
-            raise ResolveError(f"Cannot resolve {host}: {e}" if en else f"無法解析 {host}：{e}", "fail")
+            raise ResolveError(resolve_message(host, e.errno, lang), "fail")
         ips = sorted({i[4][0] for i in infos})
         for ip in ips:
             err = self.check_ip(ip, lang)
             if err:
                 raise ResolveError(err, "blocked")
         return prefer_ipv4(ips)
+
+
+_EAI_NOADDR = {getattr(socket, n) for n in ("EAI_NODATA", "EAI_ADDRFAMILY") if hasattr(socket, n)}
+
+
+def resolve_message(host, errno, lang="zh"):
+    """把 getaddrinfo 的錯誤碼換成看得懂的說明，不顯示 [Errno -5] 這類原始字串。"""
+    en = lang == "en"
+    if errno in _EAI_NOADDR:
+        return (f"{host} has no IP address (the DNS has no A or AAAA record). Check the spelling, or enter the host name "
+                "the website actually uses, such as one starting with www." if en else
+                f"找不到 {host} 的 IP 位址（DNS 沒有 A 或 AAAA 紀錄）。請確認網域拼字，或改填網站實際使用的主機名稱，例如 www 開頭的網址。")
+    if errno == socket.EAI_NONAME:
+        return (f"The domain {host} does not exist (DNS has no such name). Please check the spelling." if en else
+                f"查不到 {host} 這個網域（DNS 沒有這個名稱），請確認拼字。")
+    if errno == socket.EAI_AGAIN:
+        return (f"DNS lookup for {host} failed temporarily. Please try again later." if en else
+                f"查詢 {host} 的 DNS 暫時失敗，請稍後再試。")
+    return f"Cannot resolve {host}." if en else f"無法解析 {host}。"
 
 
 def prefer_ipv4(ips):
@@ -288,11 +309,11 @@ TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>�
 <h2>用途與限制</h2><ul>
 <li>本服務檢查網站的 TLS 是否支援後量子金鑰交換，並提供修補建議。請只檢測你擁有或已獲授權檢測的網站。</li>
 <li>每次檢測對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭（User-Agent 標示為 pqc-doctor），不送出其他資料、不嘗試登入。</li>
-<li>每個來源每 10 分鐘最多 {ip10} 次、每天最多 {ipday} 次；同一網域每天最多實際檢測 {tday} 次，結果快取 15 分鐘。</li>
+<li>每個來源每 10 分鐘最多 {ip10} 次、每天最多 {ipday} 次（讀取快取結果與查不到位址的網域不計）；同一網域每天最多實際檢測 {tday} 次，結果快取 15 分鐘。</li>
 <li>檢測結果只顯示給提出請求的人，本服務不公開任何檢測紀錄。</li>
 <li>結果代表檢測當下、從本服務位置看到的狀態，僅供參考。</li></ul>
 <h2>紀錄與保存</h2>
-<p>為了防止濫用，本服務記錄來源 IP、時間、檢測的網域與結果代碼，保存 {days} 天後自動刪除，不做其他用途。人機驗證由 Cloudflare Turnstile 提供。</p>
+<p>為了防止濫用，本服務記錄來源 IP、時間、檢測的網域與結果代碼，保存 {days} 天後自動刪除，不做其他用途。人機驗證由 Cloudflare Turnstile 提供。{pass_note}</p>
 <h2>不想被檢測</h2>
 <p>網站管理者如果不希望網域被本服務檢測，請聯絡：<!--email_off-->{contact}<!--/email_off-->。我們會把網域加入排除名單。</p>
 <p class="mut">pqc-doctor {ver}｜Apache-2.0｜原始碼：<a href="{repo}">{repo}</a></p>""",
@@ -300,14 +321,17 @@ TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>�
 <h2>Purpose and limits</h2><ul>
 <li>This service checks whether a website's TLS supports post-quantum key exchange and gives remediation advice. Only check websites you own or are authorized to test.</li>
 <li>Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers (User-Agent identifies as pqc-doctor). Nothing else is sent and no login is attempted.</li>
-<li>Each source may run at most {ip10} checks per 10 minutes and {ipday} per day; each domain is actually scanned at most {tday} times per day, and results are cached for 15 minutes.</li>
+<li>Each source may run at most {ip10} checks per 10 minutes and {ipday} per day (cached results and domains that cannot be resolved do not count); each domain is actually scanned at most {tday} times per day, and results are cached for 15 minutes.</li>
 <li>Results are shown only to the person who requested them. This service does not publish any scan records.</li>
 <li>Results reflect what was seen at scan time from this service's location and are for reference only.</li></ul>
 <h2>Logging and retention</h2>
-<p>To prevent abuse, this service logs the source IP address, time, domain checked and result code. Logs are deleted automatically after {days} days and are not used for anything else. Human verification is provided by Cloudflare Turnstile.</p>
+<p>To prevent abuse, this service logs the source IP address, time, domain checked and result code. Logs are deleted automatically after {days} days and are not used for anything else. Human verification is provided by Cloudflare Turnstile.{pass_note}</p>
 <h2>Opting out</h2>
 <p>If you manage a website and do not want its domain checked by this service, contact <!--email_off-->{contact}<!--/email_off-->. We will add the domain to the exclusion list.</p>
 <p class="mut">pqc-doctor {ver} | Apache-2.0 | Source: <a href="{repo}">{repo}</a></p>"""}
+
+# 條款頁的通行證 cookie 說明（--pass-minutes 0 時不顯示）
+PASS_NOTE = {"zh": "驗證通過後，本服務會設定名為 pqc_pass 的 cookie，有效 {pass_min} 分鐘，只用來在這段期間內免除重複驗證；內容是到期時間與簽章，不含個人資料。", "en": " After you pass it, this service sets a cookie named pqc_pass that is valid for {pass_min} minutes and is only used to skip repeated verification during that time; it holds an expiry time and a signature, and no personal data."}
 
 # 公開模式的英文錯誤訊息，依 Rejected.reason
 REJECT_EN = {
@@ -326,7 +350,6 @@ REJECT_EN = {
     "empty": "Please enter a domain name.",
     "bad_target": "The target is not valid. Enter a domain name such as example.com.",
     "port": "This public service only checks port 443.",
-    "resolve_fail": "The domain name could not be resolved.",
     "resolve_blocked": "The domain resolves to an address that is not public, so it cannot be checked.",
     "busy": "Too many checks are running. Please try again later.",
     "method": "Please submit checks from the form on the home page.",
@@ -361,13 +384,16 @@ def make_handler(policy, limiter, pub=None):
             self.send_header("Content-Security-Policy", CSP_PUBLIC if pub else CSP_INTERNAL)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
+            cookie, self._set_cookie = getattr(self, "_set_cookie", None), None
+            if cookie:
+                self.send_header("Set-Cookie", cookie)
             self.end_headers()
             if not self.head_only:
                 self.wfile.write(data)
 
         # ---- 公開模式版面 ----
 
-        def _shell(self, lang, title, body, path="/"):
+        def _shell(self, lang, title, body, path="/", turnstile=False):
             """公開模式的完整頁面：head（og／icon）、頁首、內容、頁尾。"""
             t = TXT[lang]
             e = lambda s: html.escape(s, quote=True)  # noqa: E731
@@ -394,8 +420,9 @@ def make_handler(policy, limiter, pub=None):
                 head.append(f'<link rel="icon" href="{src}">')
                 logo = f'<img src="{src}" alt="{e(brand or "logo")}" width="40" height="40">'
             head.append(f"<style>{report.CSS}{PUBLIC_CSS}</style>")
-            if path == "/" and pub.sitekey:
+            if path == "/" and pub.sitekey and body.find("data-pqc") >= 0:
                 head.append(f'<script src="{ebase}/static/{FORM_JS_NAME}?v={html.escape(__version__)}"></script>')
+            if turnstile:
                 head.append(f'<script src="{TURNSTILE_ORIGIN}/turnstile/v0/api.js" async defer></script>')
             by = f'<a class="by" href="{e(pub.brand_url)}">{e(t["by"].format(name=brand))}</a>' if brand and pub.brand_url else ""
             top = (f'<header class="top"><div class="wrap"><a class="brand" href="{ebase}/?lang={lang}">{logo}<span>{t["name"]}</span></a>{by}'
@@ -410,27 +437,47 @@ def make_handler(policy, limiter, pub=None):
             return ("".join(head) + "</head><body>" + top + f'<main class="wrap">{body}</main>'
                     + f'<footer class="site"><div class="wrap">{sep.join(foot)}</div></footer></body></html>')
 
+        def _has_pass(self, ip):
+            if not pub or pub.guard.turnstile_secret is None:
+                return False
+            try:
+                c = http.cookies.SimpleCookie(self.headers.get("Cookie") or "")
+            except http.cookies.CookieError:
+                return False
+            m = c.get(PASS_COOKIE)
+            return bool(m) and pub.guard.check_pass(m.value, ip)
+
+        def _pass_cookie(self, ip):
+            secure = "; Secure" if pub.public_url.startswith("https://") else ""
+            return (f"{PASS_COOKIE}={pub.guard.issue_pass(ip)}; Max-Age={pub.guard.pass_ttl}; Path={base or '/'}; "
+                    f"HttpOnly; SameSite=Lax{secure}")
+
         def _public_page(self, lang):
             div = ""
-            if pub.sitekey:
+            ip = public.client_ip(self.client_address[0], self.headers, pub.trusted)
+            need_ts = bool(pub.sitekey) and not self._has_pass(ip)
+            if need_ts:
                 tl = "en" if lang == "en" else "zh-tw"
                 div = (f'<div class="cf-turnstile" data-sitekey="{html.escape(pub.sitekey, quote=True)}" data-language="{tl}" '
                        'data-callback="pqcTsOk" data-expired-callback="pqcTsReset" data-error-callback="pqcTsReset" '
                        'data-timeout-callback="pqcTsReset"></div>')
             b = BUTTON[lang]
-            if pub.sitekey:
+            if need_ts:
                 button = (f'<button disabled data-label="{b["label"]}" data-busy="{b["busy"]}" title="{b["wait"]}">{b["label"]}</button>')
+            elif pub.sitekey:
+                button = f'<button data-label="{b["label"]}" data-busy="{b["busy"]}">{b["label"]}</button>'
             else:
                 button = f'<button>{b["label"]}</button>'
             body = HOME[lang].format(base=ebase, button=button, turnstile_div=div, repo=REPO_URL,
                                      pages=PAGES_URL + ("en/" if lang == "en" else ""))
-            return self._shell(lang, TXT[lang]["name"], body, "/")
+            return self._shell(lang, TXT[lang]["name"], body, "/", turnstile=need_ts)
 
         def _terms_page(self, lang):
             g = pub.guard
             unset = "(not set)" if lang == "en" else "（未設定）"
             body = TERMS[lang].format(base=ebase, ip10=g.ip_short.limit, ipday=g.ip_long.limit, tday=g.target_day.limit,
-                                      days=g.retention_days, contact=html.escape(pub.contact or unset), ver=__version__, repo=REPO_URL)
+                                      days=g.retention_days, contact=html.escape(pub.contact or unset), ver=__version__, repo=REPO_URL,
+                                      pass_note=PASS_NOTE[lang].format(pass_min=g.pass_ttl // 60) if g.pass_ttl > 0 else "")
             title = "Terms of use and privacy notice" if lang == "en" else "使用條款與隱私說明"
             return self._shell(lang, f"{title}{TXT[lang]['sep']}{TXT[lang]['name']}", body, "/terms")
 
@@ -599,16 +646,25 @@ def make_handler(policy, limiter, pub=None):
                     raise public.Rejected(400, "bad_target", "目標格式不正確，請輸入網域，例如 example.com")
                 if port not in public.PUBLIC_PORTS:
                     raise public.Rejected(400, "port", "公開服務只檢測 443 埠")
-                host = g.admit(ip, host, q.get("cf-turnstile-response"))
+                has_pass = self._has_pass(ip)
+                host = g.admit(ip, host, q.get("cf-turnstile-response"), has_pass)
+                if g.turnstile_secret is not None and not has_pass and g.pass_ttl > 0:
+                    self._set_cookie = self._pass_cookie(ip)
                 log["target"] = host
+                log["pass"] = has_pass
                 key = (host, port, profile)
                 env = g.cached(key)
                 log["cache"] = env is not None
-                if env is None:
+                if env is not None:
+                    g.refund(ip)
+                else:
                     try:
-                        addr = policy.resolve(host, port)
+                        addr = policy.resolve(host, port, lang)
                     except ValueError as e:
-                        raise public.Rejected(400, "resolve_" + getattr(e, "kind", "fail"), str(e))
+                        kind = getattr(e, "kind", "fail")
+                        if kind == "fail":
+                            g.refund(ip)
+                        raise public.Rejected(400, "resolve_" + kind, str(e))
                     g.reserve(host)
                     if not limiter.sem.acquire(timeout=60):
                         raise public.Rejected(503, "busy", "目前檢測數已滿，請稍後再試")

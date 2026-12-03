@@ -52,7 +52,7 @@ class T(unittest.TestCase):
         self.assertEqual(scan.parse_target("a.b", 443), ("a.b", 443))
 
     def test_parse_target_lenient(self):
-        ok = {"HTTPS://wordpress.org": "wordpress.org", "Https://WordPress.org/news/": "WordPress.org",
+        ok = {"HTTPS://wordpress.org": "wordpress.org", "Https://WordPress.org/news/": "wordpress.org",
               "https://wordpress.org?x=1": "wordpress.org", "wordpress.org#top": "wordpress.org",
               "https://user:pw@wordpress.org/": "wordpress.org", "https\uff1a//wordpress.org": "wordpress.org",
               "https//wordpress.org": "wordpress.org", "https:/wordpress.org": "wordpress.org",

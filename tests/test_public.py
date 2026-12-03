@@ -76,6 +76,16 @@ class GuardTests(unittest.TestCase):
             self.g.admit("1.2.3.4", "example.com", "good")
         self.assertEqual(c.exception.reason, "ip_day")
 
+    def test_pass_token(self):
+        v = self.g.issue_pass("1.2.3.4")
+        self.assertTrue(self.g.check_pass(v, "1.2.3.4"))
+        self.assertFalse(self.g.check_pass(v, "1.2.3.5"))
+        for bad in ("", "x", "1.2", v.split(".")[0] + ".deadbeef", str(int(self.clock.t) + 99999) + "." + v.split(".")[1]):
+            self.assertFalse(self.g.check_pass(bad, "1.2.3.4"), bad)
+        self.clock.t += self.g.pass_ttl + 1
+        self.assertFalse(self.g.check_pass(v, "1.2.3.4"))
+        self.assertEqual(self.g.admit("1.2.3.4", "example.com", None, has_pass=True), "example.com")
+
     def test_turnstile(self):
         with self.assertRaises(public.Rejected) as c:
             self.g.admit("1.2.3.4", "example.com", None)
@@ -120,9 +130,11 @@ class GuardTests(unittest.TestCase):
 
 
 class FakePolicy:
-    def resolve(self, host, port):
+    def resolve(self, host, port, lang="zh"):
         if host == "internal.example":
             raise web.ResolveError("10.0.0.1 是內部位址，不在允許清單", "blocked")
+        if host == "nxdomain.example":
+            raise web.ResolveError(web.resolve_message(host, __import__("socket").EAI_NONAME, lang), "fail")
         return "203.0.113.10"
 
 
@@ -209,6 +221,65 @@ class HTTPTests(unittest.TestCase):
         self.assertIn("such as example.com", env["error"])
         st, env = self.scan_json(target="ftp://example.com", lang="zh", **{"cf-turnstile-response": "good"})
         self.assertIn("例如 example.com", env["error"])
+
+    def test_pass_cookie(self):
+        hdr = {"CF-Connecting-IP": "203.0.113.5"}
+        st, body, h = self.req("POST", "/pqc/api/scan", {"target": "example.com", "cf-turnstile-response": "good"}, hdr)
+        self.assertEqual(st, 200)
+        cookie = h["Set-Cookie"]
+        self.assertTrue(cookie.startswith("pqc_pass="))
+        for attr in ("Max-Age=1800", "Path=/pqc", "HttpOnly", "SameSite=Lax"):
+            self.assertIn(attr, cookie)
+        self.assertEqual("Secure" in cookie, self.pub.public_url.startswith("https://"))
+        jar = {"Cookie": cookie.split(";", 1)[0]}
+        # 有通行證：首頁不載入 Turnstile、按鈕可直接按；檢測不用權杖，也不再發新 cookie
+        st, body, _ = self.req("GET", "/pqc/?lang=zh", headers={**hdr, **jar})
+        self.assertNotIn("challenges.cloudflare.com/turnstile", body)
+        self.assertNotIn("cf-turnstile", body.split("<body>", 1)[1])
+        self.assertIn('<button data-label="檢測" data-busy="檢測中…">', body)
+        self.assertIn("pqc-form.js", body)
+        st, body, h = self.req("POST", "/pqc/api/scan", {"target": "example.org"}, {**hdr, **jar})
+        self.assertEqual(st, 200)
+        self.assertNotIn("Set-Cookie", h)
+        # 換了來源 IP、竄改簽章、沒有 cookie：都要重新驗證
+        for headers in ({"CF-Connecting-IP": "198.51.100.9", **jar}, {**hdr, "Cookie": jar["Cookie"][:-2] + "00"}, hdr):
+            self.assertEqual(self.req("POST", "/pqc/api/scan", {"target": "example.net"}, headers)[0], 403, headers)
+        st, body, _ = self.req("GET", "/pqc/?lang=zh", headers=hdr)
+        self.assertIn("challenges.cloudflare.com/turnstile", body)
+        # 驗證失敗不發 cookie
+        st, body, h = self.req("POST", "/pqc/api/scan", {"target": "example.com", "cf-turnstile-response": "bad"}, hdr)
+        self.assertEqual(st, 403)
+        self.assertNotIn("Set-Cookie", h)
+        logs = [json.loads(x) for p in pathlib.Path(self.tmp.name).glob("*.jsonl") for x in p.read_text().splitlines()]
+        self.assertEqual([x.get("pass") for x in logs if x["status"] == 200], [False, True])
+
+    def test_pass_disabled(self):
+        self.pub.guard.pass_ttl = 0
+        st, body, h = self.req("POST", "/pqc/api/scan", {"target": "example.com", "cf-turnstile-response": "good"})
+        self.assertEqual(st, 200)
+        self.assertNotIn("Set-Cookie", h)
+        st, body, _ = self.req("GET", "/pqc/terms?lang=zh")
+        self.assertNotIn("pqc_pass", body)
+
+    def test_cache_and_unresolvable_do_not_count(self):
+        hdr = {"CF-Connecting-IP": "203.0.113.6"}
+        limit = self.pub.guard.ip_short.limit
+        for _ in range(limit + 3):
+            self.assertEqual(self.req("POST", "/pqc/api/scan", {"target": "example.com", "cf-turnstile-response": "good"}, hdr)[0], 200)
+        for _ in range(3):
+            st, body, _ = self.req("POST", "/pqc/api/scan", {"target": "nxdomain.example", "lang": "zh", "cf-turnstile-response": "good"}, hdr)
+            self.assertEqual(st, 400)
+            self.assertIn("請確認拼字", json.loads(body)["error"])
+        self.assertEqual(len(self.scans), 1)
+        self.assertEqual(len(self.pub.guard.ip_short.hits[hdr["CF-Connecting-IP"]]), 1)
+        st, body, _ = self.req("POST", "/pqc/api/scan", {"target": "nxdomain.example", "lang": "en", "cf-turnstile-response": "good"}, hdr)
+        self.assertIn("does not exist", json.loads(body)["error"])
+
+    def test_terms_mentions_pass(self):
+        for lang, want in (("zh", "pqc_pass 的 cookie，有效 30 分鐘"), ("en", "pqc_pass that is valid for 30 minutes")):
+            st, body, _ = self.req("GET", f"/pqc/terms?lang={lang}")
+            self.assertIn(want, body)
+            self.assertNotIn("turnstile/v0/api.js", body)
 
     def test_rejections(self):
         cases = [({"target": "1.1.1.1", "cf-turnstile-response": "good"}, 400),

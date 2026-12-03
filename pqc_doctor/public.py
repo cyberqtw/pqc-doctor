@@ -4,6 +4,8 @@
 """
 
 import datetime as dt
+import hashlib
+import hmac
 import ipaddress
 import json
 import os
@@ -82,9 +84,9 @@ class Window:
 
 
 class Guard:
-    def __init__(self, daily_budget=500, per_target_day=10, ip_10min=5, ip_day=20, cache_ttl=900,
+    def __init__(self, daily_budget=500, per_target_day=10, ip_10min=10, ip_day=50, cache_ttl=900,
                  exclude_file=None, kill_file=None, audit_dir=None, retention_days=30,
-                 turnstile_secret=None, verify_fn=None, clock=time.time):
+                 turnstile_secret=None, verify_fn=None, clock=time.time, pass_ttl=1800, pass_key=None):
         self.lock = threading.Lock()
         self.clock = clock
         self.ip_short = Window(ip_10min, 600)
@@ -98,13 +100,17 @@ class Guard:
         self.retention_days = retention_days
         self.turnstile_secret = turnstile_secret
         self.verify_fn = verify_fn or turnstile_verify
+        # 驗證通行證：Turnstile 通過後發給瀏覽器的 cookie，有效期間內免再驗證。
+        # 金鑰每次啟動隨機產生，不落地；重啟後大家重新驗證一次。
+        self.pass_ttl = pass_ttl
+        self.pass_key = pass_key or os.urandom(32)
         self._last_prune = 0
         if self.audit_dir:
             self.audit_dir.mkdir(parents=True, exist_ok=True)
             self.purge_audit()
 
-    # 每次請求的檢查順序：開關 → 目標格式 → 排除名單 → 來源 IP 次數 → Turnstile → 快取 → 目標次數 → 每日總量
-    def admit(self, client_ip, host, token):
+    # 每次請求的檢查順序：開關 → 目標格式 → 排除名單 → 來源 IP 次數 → Turnstile（或通行證）→ 快取 → 目標次數 → 每日總量
+    def admit(self, client_ip, host, token, has_pass=False):
         if self.kill_file and os.path.exists(self.kill_file):
             raise Rejected(503, "disabled", "服務暫停中，請稍後再試")
         host = normalize_host(host)
@@ -119,12 +125,38 @@ class Guard:
                 raise Rejected(429, "ip_day", f"每天最多 {self.ip_long.limit} 次")
             self.ip_short.add(client_ip, now)
             self.ip_long.add(client_ip, now)
-        if self.turnstile_secret is not None:
+        if self.turnstile_secret is not None and not has_pass:
             if not token or len(token) > 4096:
                 raise Rejected(403, "turnstile_missing", "請先完成人機驗證")
             if not self.verify_fn(self.turnstile_secret, token, client_ip):
                 raise Rejected(403, "turnstile_failed", "人機驗證失敗，請重新整理頁面再試")
         return host
+
+    def refund(self, client_ip):
+        """快取命中或網域查不到位址時退回這次的來源 IP 次數：沒有實際檢測，不佔使用者額度。"""
+        with self.lock:
+            for w in (self.ip_short, self.ip_long):
+                h = w.hits.get(client_ip)
+                if h:
+                    h.pop()
+
+    def _pass_mac(self, exp, client_ip):
+        return hmac.new(self.pass_key, f"{exp}|{client_ip}".encode(), hashlib.sha256).hexdigest()[:32]
+
+    def issue_pass(self, client_ip):
+        """通行證內容是「到期時間.簽章」，簽章綁定來源 IP，不含 IP 或其他個人資料。"""
+        exp = int(self.clock()) + self.pass_ttl
+        return f"{exp}.{self._pass_mac(exp, client_ip)}"
+
+    def check_pass(self, value, client_ip):
+        try:
+            exp_s, mac = (value or "").split(".", 1)
+            exp = int(exp_s)
+        except ValueError:
+            return False
+        if exp <= self.clock() or exp > self.clock() + self.pass_ttl:
+            return False
+        return hmac.compare_digest(mac, self._pass_mac(exp, client_ip))
 
     def cached(self, key):
         with self.lock:

@@ -43,7 +43,7 @@ def parse_target(s, default_port):
         raise ValueError("bad port")
     if not host:
         raise ValueError("empty host")
-    return host, port
+    return host.lower(), port
 
 
 PROFILES = ("cnsa2",)

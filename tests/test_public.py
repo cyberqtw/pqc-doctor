@@ -155,7 +155,7 @@ class HTTPTests(unittest.TestCase):
         h = {"Content-Type": "application/x-www-form-urlencoded", **(headers or {})}
         c.request(method, path, body=data, headers=h)
         r = c.getresponse()
-        out = (r.status, r.read().decode(), dict(r.getheaders()))
+        out = (r.status, r.read().decode("utf-8", "replace"), dict(r.getheaders()))
         c.close()
         return out
 
@@ -249,6 +249,81 @@ class LangTests(HTTPTests):
         self.assertIn("ML-KEM negotiated by default", body)
         logs = [json.loads(x) for p in pathlib.Path(self.tmp.name).glob("*.jsonl") for x in p.read_text().splitlines()]
         self.assertEqual(logs[-1]["lang"], "en")
+
+
+class BrandTests(HTTPTests):
+    """品牌素材、og 標籤、頁首頁尾、HEAD、「。」後空白。"""
+
+    def setUp(self):
+        self.brand = tempfile.TemporaryDirectory()
+        pathlib.Path(self.brand.name, "logo.jpg").write_bytes(b"\xff\xd8logo")
+        pathlib.Path(self.brand.name, "og.png").write_bytes(b"\x89PNGog")
+        super().setUp()
+        self.pub.public_url = "https://pqc.example.org"
+        self.pub.brand_name = "Example Lab"
+        self.pub.brand_url = "https://example.org/"
+        self.pub.assets = web.load_brand(self.brand.name)
+
+    def tearDown(self):
+        super().tearDown()
+        self.brand.cleanup()
+
+    def pages(self):
+        for lang in ("zh", "en"):
+            yield lang, "home", self.req("GET", f"/pqc/?lang={lang}")
+            yield lang, "terms", self.req("GET", f"/pqc/terms?lang={lang}")
+            yield lang, "report", self.req("POST", "/pqc/scan", {"target": "example.com", "lang": lang, "cf-turnstile-response": "good"})
+            yield lang, "error", self.req("POST", "/pqc/scan", {"target": "1.1.1.1", "lang": lang, "cf-turnstile-response": "good"})
+
+    def test_assets(self):
+        st, _, h = self.req("GET", "/pqc/static/og.png")
+        self.assertEqual((st, h["Content-Type"], h["Cache-Control"]), (200, "image/png", "public, max-age=86400"))
+        st, _, h = self.req("GET", "/pqc/static/logo.jpg")
+        self.assertEqual((st, h["Content-Type"]), (200, "image/jpeg"))
+        self.assertEqual(self.req("GET", "/pqc/favicon.ico")[0], 200)
+        for p in ("/pqc/static/x.png", "/pqc/static/../web.py", "/pqc/static/"):
+            self.assertEqual(self.req("GET", p)[0], 404, p)
+        self.pub.assets = {}
+        self.assertEqual(self.req("GET", "/pqc/static/og.png")[0], 404)
+
+    def test_every_page_has_og_and_links(self):
+        for lang, kind, (st, body, h) in self.pages():
+            with self.subTest(lang=lang, kind=kind):
+                self.assertIn("img-src 'self'", h["Content-Security-Policy"])
+                self.assertIn('<meta property="og:image" content="https://pqc.example.org/pqc/static/og.png">', body)
+                self.assertIn('property="og:url" content="https://pqc.example.org/pqc/', body)
+                self.assertIn('<meta name="twitter:card" content="summary_large_image">', body)
+                self.assertIn('href="https://github.com/cyberqtw/pqc-doctor"', body)
+                self.assertIn('href="https://example.org/"', body)
+                self.assertIn('<img src="/pqc/static/logo.jpg"', body)
+                self.assertEqual(body.count("<body>"), 1)
+                if lang == "zh":
+                    text = re.sub(r"<style>.*?</style>", "", body, flags=re.S)
+                    self.assertNotRegex(text, r"[。，；：）]\s+[^\s<]", "全形標點後不應有空白")
+
+    def test_no_brand(self):
+        self.pub.public_url = self.pub.brand_name = self.pub.brand_url = ""
+        self.pub.assets = {}
+        st, body, _ = self.req("GET", "/pqc/?lang=zh")
+        self.assertEqual(st, 200)
+        self.assertNotIn("og:image", body)
+        self.assertNotIn("<img", body)
+        self.assertIn('href="https://github.com/cyberqtw/pqc-doctor"', body)
+
+    def test_head(self):
+        for p in ("/pqc/", "/pqc/terms", "/pqc/healthz", "/pqc/static/og.png"):
+            st, body, h = self.req("HEAD", p)
+            self.assertEqual(st, 200, p)
+            self.assertEqual(body, "", p)
+            self.assertGreater(int(h["Content-Length"]), 0, p)
+        self.assertEqual(self.req("HEAD", "/pqc/scan")[0], 405)
+        self.assertEqual(self.scans, [])
+
+    def test_load_brand_limits(self):
+        pathlib.Path(self.brand.name, "og.png").write_bytes(b"x" * (web.ASSET_MAX + 1))
+        with self.assertRaises(RuntimeError):
+            web.load_brand(self.brand.name)
+        self.assertEqual(web.load_brand(None), {})
 
 
 class EnglishReport(unittest.TestCase):

@@ -104,8 +104,13 @@ def cmd_serve(args):
         guard = public.Guard(daily_budget=args.daily_budget, per_target_day=args.per_target_day,
                              exclude_file=args.exclude_file, kill_file=args.kill_file, audit_dir=args.audit_dir,
                              retention_days=args.retention_days, turnstile_secret=secret)
+        public_url = (args.public_url or "").rstrip("/")
+        if public_url and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", public_url):
+            sys.exit("--public-url 格式為 https://pqc.example.com（不含路徑；子路徑用 --base-path）")
         pub = web.PublicConfig(guard, sitekey=args.turnstile_sitekey if secret else None,
-                               trusted=args.trust_proxy or ["127.0.0.1/32", "::1/128"], contact=args.contact, base=base)
+                               trusted=args.trust_proxy or ["127.0.0.1/32", "::1/128"], contact=args.contact, base=base,
+                               public_url=public_url, brand_name=args.brand_name, brand_url=args.brand_url,
+                               assets=web.load_brand(args.brand_dir))
     web.serve(args.bind, args.port, args.allow, pub=pub)
 
 
@@ -161,6 +166,10 @@ def main(argv=None):
     p.add_argument("--audit-dir", help="稽核紀錄目錄（每天一個 JSONL）")
     p.add_argument("--retention-days", type=int, default=30, help="稽核紀錄保存天數")
     p.add_argument("--contact", default="", help="排除申請與濫用通報的聯絡方式，顯示在條款頁")
+    p.add_argument("--public-url", default="", help="公開網址（例如 https://pqc.example.com），用於 og:url 與 og:image 的絕對網址")
+    p.add_argument("--brand-name", default="", help="營運者名稱，顯示在頁首與頁尾")
+    p.add_argument("--brand-url", default="", help="營運者網站，頁首與頁尾連結")
+    p.add_argument("--brand-dir", help="品牌素材目錄：logo.(png|jpg|webp) 顯示在頁首與當 favicon，og.png（1200×630）當社群預覽圖")
     p.set_defaults(fn=cmd_serve)
 
     p = sub.add_parser("mcp", help="以 stdio 啟動 MCP 伺服器")

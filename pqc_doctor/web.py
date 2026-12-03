@@ -14,6 +14,7 @@
 import html
 import ipaddress
 import json
+import pathlib
 import socket
 import threading
 import time
@@ -29,7 +30,7 @@ PUBLIC_CONCURRENT = 2
 MAX_BODY = 8192
 TURNSTILE_ORIGIN = "https://challenges.cloudflare.com"
 CSP_INTERNAL = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-CSP_PUBLIC = (f"default-src 'none'; style-src 'unsafe-inline'; script-src {TURNSTILE_ORIGIN}; frame-src {TURNSTILE_ORIGIN}; "
+CSP_PUBLIC = (f"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src {TURNSTILE_ORIGIN}; frame-src {TURNSTILE_ORIGIN}; "
               "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
 
 
@@ -97,13 +98,48 @@ class Limiter:
             return True
 
 
+
+
+REPO_URL = "https://github.com/cyberqtw/pqc-doctor"
+PAGES_URL = "https://cyberqtw.github.io/pqc-doctor/"
+ASSET_MAX = 1 << 20
+ASSET_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+OG_SIZE = (1200, 630)
+
+
+def load_brand(directory):
+    """讀取品牌素材目錄：logo.(png|jpg|webp) 與 og.png，啟動時讀進記憶體。
+    素材不放在公開 repo，由部署端掛載；缺檔就不顯示對應元素。"""
+    assets = {}
+    if not directory:
+        return assets
+    d = pathlib.Path(directory)
+    if not d.is_dir():
+        raise RuntimeError(f"--brand-dir {directory} 不是目錄")
+    for stem in ("logo", "og"):
+        for ext, ctype in ASSET_TYPES.items():
+            p = d / f"{stem}{ext}"
+            if p.is_file():
+                data = p.read_bytes()
+                if len(data) > ASSET_MAX:
+                    raise RuntimeError(f"{p} 超過 {ASSET_MAX} 位元組")
+                assets[stem] = (f"{stem}{ext}", data, ctype)
+                break
+    return assets
+
+
 class PublicConfig:
-    def __init__(self, guard, sitekey=None, trusted=("127.0.0.1/32", "::1/128"), contact="", base=""):
+    def __init__(self, guard, sitekey=None, trusted=("127.0.0.1/32", "::1/128"), contact="", base="",
+                 public_url="", brand_name="", brand_url="", assets=None):
         self.guard = guard
         self.sitekey = sitekey
         self.trusted = [ipaddress.ip_network(c, strict=False) for c in trusted]
         self.contact = contact
         self.base = base
+        self.public_url = (public_url or "").rstrip("/")
+        self.brand_name = brand_name
+        self.brand_url = brand_url
+        self.assets = assets or {}
 
 
 PAGE = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -120,48 +156,73 @@ input[name=target]{{flex:1 1 260px}}button{{cursor:pointer}}</style></head><body
 <p class="mut">API：GET /api/scan?target=&lt;host[:port]&gt;&amp;type=tls|ssh&amp;sni=&lt;name&gt;&amp;profile=cnsa2 回傳 JSON。</p>
 </body></html>"""
 
-PUBLIC_CSS = """{css}
-form{{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0;align-items:center}}input,select,button{{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}}
-input[name=target]{{flex:1 1 260px}}button{{cursor:pointer}}.cf-turnstile{{flex-basis:100%}}
-nav.lang{{float:right;font-size:.85rem}}nav.lang a,nav.lang b{{margin-left:8px}}a{{color:inherit}}"""
+# 公開模式版面：深色頁首（配合 logo 的深底青色）、內容區、頁尾。沿用 report.CSS 的色彩變數。
+PUBLIC_CSS = """
+body{max-width:none;padding:0;margin:0}.wrap{max-width:1100px;margin:0 auto;padding-left:16px;padding-right:16px}
+a{color:inherit}
+.top{background:#0b0f14;border-bottom:2px solid #22b8d8;color:#e6edf3}
+.top .wrap{display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;padding-top:10px;padding-bottom:10px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;font-weight:700;font-size:1.15rem}
+.brand img{width:40px;height:40px;border-radius:8px;display:block}
+.by{color:#9fb3c8;font-size:.85rem;text-decoration:none}.by:hover{color:#fff}
+.top nav{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:.9rem}
+.top nav a{color:#bfe6f2;text-decoration:none}.top nav a:hover{color:#fff;text-decoration:underline}.top nav b{color:#fff;font-weight:600}
+main.wrap{padding-top:24px;padding-bottom:8px}
+.hero h1{font-size:1.75rem;margin:0 0 8px}.lead{font-size:1rem;margin:0 0 4px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:20px 0}
+.panel form{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0}
+input,select,button{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
+input[name=target]{flex:1 1 260px}
+button{cursor:pointer;background:#0e7490;border-color:#0e7490;color:#fff;font-weight:600;padding:9px 22px}button:hover{background:#155e75}
+.cf-turnstile{flex-basis:100%}
+.points{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:8px 0 16px}
+.points div{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.points h3{font-size:.95rem;margin:0 0 4px}
+.points p{margin:0;color:var(--mut);font-size:.88rem}
+.back{margin:0 0 12px}
+footer.site{border-top:1px solid var(--line);margin-top:32px;padding-top:14px;padding-bottom:24px;color:var(--mut);font-size:.85rem}
+footer.site a{color:var(--fg)}
+@media (max-width:600px){.hero h1{font-size:1.4rem}.top nav{margin-left:0;width:100%}button{width:100%}}
+"""
+
+TXT = {
+    "zh": {"hl": "zh-Hant", "name": "PQC 檢測", "locale": "zh_TW", "alt_locale": "en_US",
+           "desc": "檢查網站的 TLS 是否支援後量子金鑰交換（ML-KEM），並提供經 lab 實測的修補建議。",
+           "by": "由 {name} 提供", "github": "GitHub", "terms": "使用條款與隱私說明",            "foot_src": "開源專案", "back": "返回", "sep": "｜", "err_title": "無法檢測", "again": "重新檢測"},
+    "en": {"hl": "en", "name": "PQC Check", "locale": "en_US", "alt_locale": "zh_TW",
+           "desc": "Check whether a website's TLS supports post-quantum key exchange (ML-KEM) and get lab-tested remediation advice.",
+           "by": "by {name}", "github": "GitHub", "terms": "Terms and privacy",            "foot_src": "Open source", "back": "Back", "sep": " | ", "err_title": "Cannot check", "again": "Check another site"},
+}
 
 # 語言切換列：目前語言用粗體，另一個是連結
-LANG_NAV = {"zh": '<nav class="lang"><b>中文</b><a href="{base}{path}?lang=en" lang="en">English</a></nav>',
-            "en": '<nav class="lang"><a href="{base}{path}?lang=zh" lang="zh-Hant">中文</a><b>English</b></nav>'}
+LANG_NAV = {"zh": '<b>中文</b><a href="{base}{path}?lang=en" lang="en">English</a>',
+            "en": '<a href="{base}{path}?lang=zh" lang="zh-Hant">中文</a><b>English</b>'}
 
-PUBLIC_PAGE = {"zh": """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PQC 檢測</title><style>""" + PUBLIC_CSS + """</style>
-{turnstile_js}</head><body>{nav}
-<h1>PQC 檢測</h1><div class="mut">檢查網站的 TLS 是否支援後量子金鑰交換（ML-KEM），並依伺服器軟體提供經 lab 實測的修補建議。
-只能檢測網域的 443 埠，請只檢測你有權限檢測的網站。</div>
-<form action="{base}/scan" method="post"><input type="hidden" name="lang" value="zh">
-<input name="target" placeholder="example.com" required maxlength="253" autocomplete="off">
-<select name="profile"><option value="">一般檢查</option><option value="cnsa2">加做 CNSA 2.0</option></select>
-<button>檢測</button>{turnstile_div}</form>
-<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。
-同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>
-<p class="mut">要掃描內部主機、IP、SSH 或大量目標，請使用<a href="https://github.com/cyberqtw/pqc-doctor">開源 CLI</a>。
-修補知識庫與報告檢視器在<a href="https://cyberqtw.github.io/pqc-doctor/">專案網站</a>。</p>
-</body></html>""",
-"en": """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PQC Check</title><style>""" + PUBLIC_CSS + """</style>
-{turnstile_js}</head><body>{nav}
-<h1>PQC Check</h1><div class="mut">Checks whether a website's TLS supports post-quantum key exchange (ML-KEM), and gives lab-tested remediation advice for the server software.
-Only port 443 of a domain name can be checked. Please only check websites you are authorized to test.</div>
-<form action="{base}/scan" method="post"><input type="hidden" name="lang" value="en">
-<input name="target" placeholder="example.com" required maxlength="253" autocomplete="off">
-<select name="profile"><option value="">Standard check</option><option value="cnsa2">Also check CNSA 2.0</option></select>
-<button>Check</button>{turnstile_div}</form>
-<p class="mut">Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted.
-Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>
-<p class="mut">To scan internal hosts, IP addresses, SSH or many targets, use the <a href="https://github.com/cyberqtw/pqc-doctor">open-source CLI</a>.
-The remediation knowledge base and report viewer are on the <a href="https://cyberqtw.github.io/pqc-doctor/">project site</a>.</p>
-</body></html>"""}
+# 中文段落寫成一行：「。」後換行會被瀏覽器顯示成半形空白
+HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？</h1>
+<p class="lead">檢查網站的 TLS 是否支援後量子金鑰交換（ML-KEM），並依伺服器軟體提供經 lab 實測的修補建議。只能檢測網域的 443 埠，請只檢測你有權限檢測的網站。</p></section>
+<div class="panel"><form action="{base}/scan" method="post"><input type="hidden" name="lang" value="zh">
+<input name="target" placeholder="example.com" required maxlength="253" autocomplete="off" aria-label="網域">
+<select name="profile" aria-label="檢查項目"><option value="">一般檢查</option><option value="cnsa2">加做 CNSA 2.0</option></select>
+<button>檢測</button>{turnstile_div}</form></div>
+<div class="points"><div><h3>金鑰交換</h3><p>是否預設協商 X25519MLKEM768 等混合群組，以及伺服器的群組偏好與 HRR 行為。</p></div>
+<div><h3>憑證與盤點</h3><p>葉憑證與憑證鏈的演算法，依 NSA 2026-12 公告分類為後量子、CNSA 1.0 過渡或非 CNSA。</p></div>
+<div><h3>修補建議</h3><p>推測伺服器軟體（nginx、Apache、HAProxy、Caddy、Node.js、Java 等），只給 lab 實測過的設定。</p></div></div>
+<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>
+<p class="mut">要掃描內部主機、IP、SSH 或大量目標，請使用<a href="{repo}">開源 CLI</a>。修補知識庫、報告檢視器與實測教學在<a href="{pages}">專案網站</a>。</p>""",
+"en": """<section class="hero"><h1>Is your website post-quantum ready?</h1>
+<p class="lead">Checks whether a website's TLS supports post-quantum key exchange (ML-KEM), and gives lab-tested remediation advice for the server software. Only port 443 of a domain name can be checked. Please only check websites you are authorized to test.</p></section>
+<div class="panel"><form action="{base}/scan" method="post"><input type="hidden" name="lang" value="en">
+<input name="target" placeholder="example.com" required maxlength="253" autocomplete="off" aria-label="Domain">
+<select name="profile" aria-label="Checks"><option value="">Standard check</option><option value="cnsa2">Also check CNSA 2.0</option></select>
+<button>Check</button>{turnstile_div}</form></div>
+<div class="points"><div><h3>Key exchange</h3><p>Whether hybrid groups such as X25519MLKEM768 are negotiated by default, plus the server's group preference and HRR behavior.</p></div>
+<div><h3>Certificates and inventory</h3><p>Algorithms of the leaf and chain certificates, classified as post-quantum, CNSA 1.0 transitional or non-CNSA per the NSA December 2026 advisory.</p></div>
+<div><h3>Remediation</h3><p>Guesses the server software (nginx, Apache, HAProxy, Caddy, Node.js, Java and more) and only gives settings verified in the lab.</p></div></div>
+<p class="mut">Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>
+<p class="mut">To scan internal hosts, IP addresses, SSH or many targets, use the <a href="{repo}">open-source CLI</a>. The remediation knowledge base, report viewer and hands-on guide (in Chinese) are on the <a href="{pages}">project site</a>.</p>"""}
 
 # 聯絡信箱包在 email_off 註解裡：Cloudflare 的 Email Obfuscation 會改寫信箱，解碼腳本又會被本頁 CSP 擋下
-TERMS = {"zh": """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>使用條款與隱私說明｜PQC 檢測</title><style>""" + PUBLIC_CSS + """</style></head><body>{nav}
-<p><a href="{base}/?lang=zh">返回</a></p><h1>使用條款與隱私說明</h1>
+TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>使用條款與隱私說明</h1>
 <h2>用途與限制</h2><ul>
 <li>本服務檢查網站的 TLS 是否支援後量子金鑰交換，並提供修補建議。請只檢測你擁有或已獲授權檢測的網站。</li>
 <li>每次檢測對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭（User-Agent 標示為 pqc-doctor），不送出其他資料、不嘗試登入。</li>
@@ -172,11 +233,8 @@ TERMS = {"zh": """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8
 <p>為了防止濫用，本服務記錄來源 IP、時間、檢測的網域與結果代碼，保存 {days} 天後自動刪除，不做其他用途。人機驗證由 Cloudflare Turnstile 提供。</p>
 <h2>不想被檢測</h2>
 <p>網站管理者如果不希望網域被本服務檢測，請聯絡：<!--email_off-->{contact}<!--/email_off-->。我們會把網域加入排除名單。</p>
-<p class="mut">pqc-doctor {ver}｜Apache-2.0｜原始碼：https://github.com/cyberqtw/pqc-doctor</p>
-</body></html>""",
-"en": """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Terms of use and privacy notice | PQC Check</title><style>""" + PUBLIC_CSS + """</style></head><body>{nav}
-<p><a href="{base}/?lang=en">Back</a></p><h1>Terms of use and privacy notice</h1>
+<p class="mut">pqc-doctor {ver}｜Apache-2.0｜原始碼：<a href="{repo}">{repo}</a></p>""",
+"en": """<p class="back"><a href="{base}/?lang=en">Back</a></p><h1>Terms of use and privacy notice</h1>
 <h2>Purpose and limits</h2><ul>
 <li>This service checks whether a website's TLS supports post-quantum key exchange and gives remediation advice. Only check websites you own or are authorized to test.</li>
 <li>Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers (User-Agent identifies as pqc-doctor). Nothing else is sent and no login is attempted.</li>
@@ -187,8 +245,7 @@ TERMS = {"zh": """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8
 <p>To prevent abuse, this service logs the source IP address, time, domain checked and result code. Logs are deleted automatically after {days} days and are not used for anything else. Human verification is provided by Cloudflare Turnstile.</p>
 <h2>Opting out</h2>
 <p>If you manage a website and do not want its domain checked by this service, contact <!--email_off-->{contact}<!--/email_off-->. We will add the domain to the exclusion list.</p>
-<p class="mut">pqc-doctor {ver} | Apache-2.0 | Source: https://github.com/cyberqtw/pqc-doctor</p>
-</body></html>"""}
+<p class="mut">pqc-doctor {ver} | Apache-2.0 | Source: <a href="{repo}">{repo}</a></p>"""}
 
 # 公開模式的英文錯誤訊息，依 Rejected.reason
 REJECT_EN = {
@@ -216,50 +273,116 @@ REJECT_EN = {
 }
 
 
+
 def make_handler(policy, limiter, pub=None):
     base = pub.base if pub else ""
+    ebase = html.escape(base, quote=True)
 
     class H(BaseHTTPRequestHandler):
         server_version = "pqc-doctor"
         sys_version = ""
         timeout = 30
+        head_only = False
 
         def log_message(self, fmt, *a):
             pass
 
-        def _send(self, code, body, ctype, extra=None):
-            data = body.encode()
+        def _send(self, code, body, ctype, extra=None, cache="no-store"):
+            data = body if isinstance(body, bytes) else body.encode()
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(data)))
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", cache)
             if pub:
                 self.send_header("Vary", "Accept-Language")
             self.send_header("Content-Security-Policy", CSP_PUBLIC if pub else CSP_INTERNAL)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             self.end_headers()
-            self.wfile.write(data)
+            if not self.head_only:
+                self.wfile.write(data)
+
+        # ---- 公開模式版面 ----
+
+        def _shell(self, lang, title, body, path="/"):
+            """公開模式的完整頁面：head（og／icon）、頁首、內容、頁尾。"""
+            t = TXT[lang]
+            e = lambda s: html.escape(s, quote=True)  # noqa: E731
+            brand = pub.brand_name
+            full_title = f"{title}{t['sep']}{brand}" if brand else title
+            head = [f'<!doctype html><html lang="{t["hl"]}"><head><meta charset="utf-8">',
+                    '<meta name="viewport" content="width=device-width,initial-scale=1">',
+                    f"<title>{e(full_title)}</title>", f'<meta name="description" content="{e(t["desc"])}">',
+                    f'<meta property="og:type" content="website"><meta property="og:title" content="{e(full_title)}">',
+                    f'<meta property="og:description" content="{e(t["desc"])}">',
+                    f'<meta property="og:locale" content="{t["locale"]}"><meta property="og:locale:alternate" content="{t["alt_locale"]}">']
+            if brand:
+                head.append(f'<meta property="og:site_name" content="{e(brand)}">')
+            if pub.public_url:
+                head.append(f'<meta property="og:url" content="{e(pub.public_url + base + path)}">')
+                if "og" in pub.assets:
+                    img = pub.public_url + base + "/static/" + pub.assets["og"][0]
+                    head.append(f'<meta property="og:image" content="{e(img)}"><meta property="og:image:width" content="{OG_SIZE[0]}">'
+                                f'<meta property="og:image:height" content="{OG_SIZE[1]}"><meta property="og:image:alt" content="{e(t["name"])}">'
+                                f'<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="{e(img)}">')
+            logo = ""
+            if "logo" in pub.assets:
+                src = f"{ebase}/static/{pub.assets['logo'][0]}"
+                head.append(f'<link rel="icon" href="{src}">')
+                logo = f'<img src="{src}" alt="{e(brand or "logo")}" width="40" height="40">'
+            head.append(f"<style>{report.CSS}{PUBLIC_CSS}</style>")
+            if path == "/" and pub.sitekey:
+                head.append(f'<script src="{TURNSTILE_ORIGIN}/turnstile/v0/api.js" async defer></script>')
+            by = f'<a class="by" href="{e(pub.brand_url)}">{e(t["by"].format(name=brand))}</a>' if brand and pub.brand_url else ""
+            top = (f'<header class="top"><div class="wrap"><a class="brand" href="{ebase}/?lang={lang}">{logo}<span>{t["name"]}</span></a>{by}'
+                   f'<nav>{LANG_NAV[lang].format(base=ebase, path=path)}<a href="{REPO_URL}">{t["github"]}</a></nav></div></header>')
+            sep = t["sep"]
+            foot = []
+            if brand and pub.brand_url:
+                foot.append(f'<a href="{e(pub.brand_url)}">{e(brand)}</a>')
+            foot += [f'{t["foot_src"]}：<a href="{REPO_URL}">cyberqtw/pqc-doctor</a>' if lang == "zh"
+                     else f'{t["foot_src"]}: <a href="{REPO_URL}">cyberqtw/pqc-doctor</a>',
+                     f'<a href="{ebase}/terms?lang={lang}">{t["terms"]}</a>', f"pqc-doctor {e(__version__)}"]
+            return ("".join(head) + "</head><body>" + top + f'<main class="wrap">{body}</main>'
+                    + f'<footer class="site"><div class="wrap">{sep.join(foot)}</div></footer></body></html>')
+
+        def _public_page(self, lang):
+            div = ""
+            if pub.sitekey:
+                tl = "en" if lang == "en" else "zh-tw"
+                div = f'<div class="cf-turnstile" data-sitekey="{html.escape(pub.sitekey, quote=True)}" data-language="{tl}"></div>'
+            body = HOME[lang].format(base=ebase, turnstile_div=div, repo=REPO_URL, pages=PAGES_URL)
+            return self._shell(lang, TXT[lang]["name"], body, "/")
+
+        def _terms_page(self, lang):
+            g = pub.guard
+            unset = "(not set)" if lang == "en" else "（未設定）"
+            body = TERMS[lang].format(base=ebase, ip10=g.ip_short.limit, ipday=g.ip_long.limit, tday=g.target_day.limit,
+                                      days=g.retention_days, contact=html.escape(pub.contact or unset), ver=__version__, repo=REPO_URL)
+            title = "Terms of use and privacy notice" if lang == "en" else "使用條款與隱私說明"
+            return self._shell(lang, f"{title}{TXT[lang]['sep']}{TXT[lang]['name']}", body, "/terms")
+
+        # ---- 共用 ----
 
         def _error(self, code, msg, as_json, lang="zh", reason=None):
-            if lang == "en" and reason:
+            if pub and lang == "en" and reason:
                 g = pub.guard
                 msg = REJECT_EN.get(reason, msg).format(ip10=g.ip_short.limit, ipday=g.ip_long.limit)
             if as_json:
                 return self._send(code, json.dumps({"error": msg}, ensure_ascii=False), "application/json; charset=utf-8")
-            title, back, hl = ("Cannot check", "Back", "en") if lang == "en" else ("無法檢測", "返回", "zh-Hant")
-            q = f"?lang={lang}" if pub else ""
-            self._send(code, f"<!doctype html><html lang='{hl}'><meta charset=utf-8><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                             f"<style>{report.CSS}</style><h1>{title}</h1><p>{html.escape(msg)}</p>"
-                             f"<p><a href='{html.escape(base, quote=True)}/{q}'>{back}</a></p>", "text/html; charset=utf-8")
+            if pub:
+                t = TXT[lang]
+                body = (f"<h1>{t['err_title']}</h1><p>{html.escape(msg)}</p>"
+                        f"<p><a href='{ebase}/?lang={lang}'>{t['back']}</a></p>")
+                return self._send(code, self._shell(lang, f"{t['err_title']}{t['sep']}{t['name']}", body, "/"), "text/html; charset=utf-8")
+            self._send(code, f"<!doctype html><html lang='zh-Hant'><meta charset=utf-8><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                             f"<style>{report.CSS}</style><h1>無法檢測</h1><p>{html.escape(msg)}</p>"
+                             f"<p><a href='{ebase}/'>返回</a></p>", "text/html; charset=utf-8")
 
         def _lang(self, q):
             return i18n.pick(q.get("lang"), self.headers.get("Accept-Language"))
-
-        def _nav(self, lang, path):
-            return LANG_NAV[lang].format(base=html.escape(base, quote=True), path=path)
 
         def _route(self):
             """回傳去掉 base path 的路徑與查詢參數；不在 base path 底下回傳 None。"""
@@ -277,10 +400,31 @@ def make_handler(policy, limiter, pub=None):
             if as_json:
                 return self._send(200, json.dumps(env, ensure_ascii=False, indent=2), "application/json; charset=utf-8")
             title = report.T[lang]["title"]
-            again, q = ("Check another site", f"?lang={lang}") if lang == "en" else ("重新檢測", f"?lang={lang}" if pub else "")
-            body = report.html_report(env, lang).replace(
-                f"<h1>{title}</h1>", f"<h1>{title}</h1><p><a href='{html.escape(base, quote=True)}/{q}'>{again}</a></p>", 1)
-            return self._send(200, body, "text/html; charset=utf-8")
+            rep = report.html_report(env, lang)
+            if not pub:
+                body = rep.replace(f"<h1>{title}</h1>", f"<h1>{title}</h1><p><a href='{ebase}/'>重新檢測</a></p>", 1)
+                return self._send(200, body, "text/html; charset=utf-8")
+            inner = rep.split("<body>", 1)[1].rsplit("</body>", 1)[0]
+            inner = inner.replace(f"<h1>{title}</h1>",
+                                  f"<p class='back'><a href='{ebase}/?lang={lang}'>{TXT[lang]['again']}</a></p><h1>{title}</h1>", 1)
+            return self._send(200, self._shell(lang, f"{title}{TXT[lang]['sep']}{TXT[lang]['name']}", inner, "/"),
+                              "text/html; charset=utf-8")
+
+        def _asset(self, path):
+            """品牌素材：/static/<檔名>，以及瀏覽器預設要的 /favicon.ico。"""
+            name = path[len("/static/"):] if path.startswith("/static/") else None
+            for stem, (fname, data, ctype) in pub.assets.items():
+                if name == fname or (path == "/favicon.ico" and stem == "logo"):
+                    self._send(200, data, ctype, cache="public, max-age=86400")
+                    return True
+            return False
+
+        def do_HEAD(self):
+            path, _ = self._route()
+            self.head_only = True
+            if path in ("/scan", "/api/scan"):
+                return self._error(405, "method not allowed", True)
+            return self.do_GET()
 
         def do_GET(self):
             path, q = self._route()
@@ -295,12 +439,11 @@ def make_handler(policy, limiter, pub=None):
                 if path == "/":
                     return self._send(200, self._public_page(lang), "text/html; charset=utf-8")
                 if path == "/terms":
-                    g = pub.guard
-                    unset = "(not set)" if lang == "en" else "（未設定）"
-                    return self._send(200, TERMS[lang].format(css=report.CSS, base=html.escape(base, quote=True), nav=self._nav(lang, "/terms"),
-                                                              ip10=g.ip_short.limit, ipday=g.ip_long.limit, tday=g.target_day.limit,
-                                                              days=g.retention_days, contact=html.escape(pub.contact or unset), ver=__version__),
-                                      "text/html; charset=utf-8")
+                    return self._send(200, self._terms_page(lang), "text/html; charset=utf-8")
+                if path.startswith("/static/") or path == "/favicon.ico":
+                    if not self._asset(path):
+                        return self._error(404, "not found", True)
+                    return
                 if path in ("/scan", "/api/scan"):
                     return self._error(405, "請從首頁的表單送出檢測", path == "/api/scan", lang, "method")
                 return self._error(404, "not found", True)
@@ -327,16 +470,6 @@ def make_handler(policy, limiter, pub=None):
             body = self.rfile.read(n).decode("utf-8", "replace")
             q = {k: v[0] for k, v in urllib.parse.parse_qs(body).items()}
             return self._public_scan(q, as_json)
-
-        def _public_page(self, lang):
-            if pub.sitekey:
-                js = f'<script src="{TURNSTILE_ORIGIN}/turnstile/v0/api.js" async defer></script>'
-                tl = "en" if lang == "en" else "zh-tw"
-                div = f'<div class="cf-turnstile" data-sitekey="{html.escape(pub.sitekey, quote=True)}" data-language="{tl}"></div>'
-            else:
-                js = div = ""
-            return PUBLIC_PAGE[lang].format(css=report.CSS, base=html.escape(base, quote=True), nav=self._nav(lang, "/"),
-                                            turnstile_js=js, turnstile_div=div)
 
         def _internal_scan(self, q, as_json):
             kind = q.get("type", "tls")

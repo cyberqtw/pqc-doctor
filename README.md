@@ -22,11 +22,13 @@ The full test notes, tutorial steps and screenshots are in the [hands-on guide](
 - **Fixing nginx**: nginx on Ubuntu 24.04 is linked against OpenSSL 3.0, and adding `X25519MLKEM768` makes `nginx -t` fail, so upgrade the library first. A new enough library with `ssl_ecdh_curve` hard-coded to classical curves still has no ML-KEM. After applying the `fix nginx` snippet, X25519MLKEM768 is negotiated by default.
 - **CNSA 2.0**: OpenSSL 3.5's default groups do not include ML-KEM-1024, so SecP384r1MLKEM1024 must be added explicitly. With a P-384 certificate the verdict becomes `kex_ready`; full compliance also needs an ML-DSA-87 certificate. OpenSSH 10.6's `ssh-keygen -A` generates an ssh-mldsa44-ed25519 host key, but SSH cannot fully meet CNSA 2.0 yet.
 
-![The pqc.cyberq.tw online checker home page](site/tutorial/shots/pqc-doctor-online-home-v032.webp)
+![The pqc.cyberq.tw online checker home page in English](docs/readme/pqc-doctor-online-home-en.webp)
 
-![The report viewer showing scan results for 9 public websites](site/tutorial/shots/pqc-doctor-viewer-public.webp)
+![English report for nginx.org: TLS 1.2 only, no ML-KEM, with nginx remediation steps](docs/readme/pqc-doctor-report-en-nginx-org.webp)
 
-![nginx without ML-KEM while classical curves are hard-coded, and negotiating X25519MLKEM768 by default after the snippet is applied](site/tutorial/shots/pqc-doctor-lab-nginx-fix.webp)
+![English report for cyberq.tw with the CNSA 2.0 profile: ML-KEM negotiated by default, but not CNSA 2.0 compliant because ML-KEM-1024 is not offered and the certificate is EC P-256](docs/readme/pqc-doctor-report-en-cyberq-cnsa2.webp)
+
+The screenshots show the online checker in English. The hands-on guide and its screenshots are in Traditional Chinese.
 
 Suggested order: run `--inventory` over your public services and internal admin interfaces first; treat "no ML-KEM" and "TLS 1.2 only" as the first batch, SSH host keys and certificate rotation as the second, and add `--profile cnsa2` if you have CNSA 2.0 requirements.
 

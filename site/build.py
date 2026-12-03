@@ -19,6 +19,7 @@ from pqc_doctor import __version__, remedies, report  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = "https://github.com/cyberqtw/pqc-doctor"
+ONLINE = "https://pqc.cyberq.tw/"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'none'; form-action 'none'; base-uri 'none'")
 PROTOCOLS = [("tls", "TLS：支援 ML-KEM"), ("tls-cnsa2", "TLS：CNSA 2.0（ML-KEM-1024）"),
@@ -33,6 +34,11 @@ footer{margin-top:40px;border-top:1px solid var(--line);padding-top:12px}
 button,input[type=file]{font:inherit}
 button{padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);cursor:pointer}
 ul.list{padding-left:20px}
+figure{margin:20px 0}figure img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:6px;display:block}
+figcaption{color:var(--mut);font-size:.85rem;margin-top:6px}
+.toc{display:block;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0}
+.toc ol{margin:6px 0 0;padding-left:20px}.toc a{border:0}
+h2[id]{scroll-margin-top:12px}.embed{color:var(--mut)}
 """
 
 e = html.escape
@@ -47,7 +53,8 @@ def page(title, body, depth=0, scripts=()):
             f"<meta name='referrer' content='no-referrer'>"
             f"<title>{e(title)}｜pqc-doctor</title><link rel='stylesheet' href='{up}site.css'>{js}</head><body>"
             f"<nav><a href='{up}index.html'>pqc-doctor</a><a href='{up}remedies/index.html'>修補知識庫</a>"
-            f"<a href='{up}viewer.html'>報告檢視器</a><a href='{REPO}'>GitHub</a></nav>"
+            f"<a href='{up}viewer.html'>報告檢視器</a><a href='{up}tutorial.html'>實測與教學</a>"
+            f"<a href='{ONLINE}'>線上檢測</a><a href='{REPO}'>GitHub</a></nav>"
             f"{body}<footer class='mut'>pqc-doctor {e(__version__)}｜Apache-2.0｜"
             f"本網站不做線上掃描，也不傳送任何資料。</footer></body></html>")
 
@@ -59,7 +66,9 @@ def index_page():
 <div class="card"><h3>這個網站能做什麼</h3><ul class="list">
 <li><a href="remedies/index.html">修補知識庫</a>：nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH 等，每一條都在 lab 實測過。</li>
 <li><a href="viewer.html">報告檢視器</a>：開啟 CLI 產生的 JSON 報告或盤點 CSV，在瀏覽器內顯示。檔案不會上傳。</li>
-</ul><p class="mut">掃描需要 OpenSSL 3.5 以上指定群組做多次握手，瀏覽器做不到，請在自己的環境用 CLI 或容器執行。</p></div>
+<li><a href="tutorial.html">實測與教學</a>：9 個公開網站、內網服務與 lab 的實測結果，以及盤點表、nginx 修補、CNSA 2.0、OpenSSH ML-DSA 主機金鑰的操作步驟。</li>
+</ul><p class="mut">掃描需要 OpenSSL 3.5 以上指定群組做多次握手，瀏覽器做不到，請在自己的環境用 CLI 或容器執行。
+只想檢查一個公開網站，可以用不用安裝的<a href="{ONLINE}">線上檢測 pqc.cyberq.tw</a>（只檢測網域的 443 埠）。</p></div>
 <h2>快速開始</h2>
 <pre>git clone {REPO}.git && cd pqc-doctor
 docker build -t pqc-doctor:dev .
@@ -116,16 +125,21 @@ def viewer_page():
     return page("報告檢視器", body, scripts=("sample.js", "viewer.js"))
 
 
+def tutorial_page():
+    return page("實測與教學", (HERE / "tutorial" / "body.html").read_text(encoding="utf-8"))
+
+
 def build(dest):
     dest = pathlib.Path(dest)
     if dest.exists():
         shutil.rmtree(dest)
     (dest / "remedies").mkdir(parents=True)
-    files = {"index.html": index_page(), "viewer.html": viewer_page(), **remedy_pages()}
+    files = {"index.html": index_page(), "viewer.html": viewer_page(), "tutorial.html": tutorial_page(), **remedy_pages()}
     for name, content in files.items():
         (dest / name).write_text(content, encoding="utf-8")
     (dest / "site.css").write_text(report.CSS + EXTRA_CSS, encoding="utf-8")
     shutil.copy(HERE / "viewer.js", dest / "viewer.js")
+    shutil.copytree(HERE / "tutorial" / "shots", dest / "shots")
     sample = json.loads((HERE / "sample.json").read_text(encoding="utf-8"))
     (dest / "sample.js").write_text("window.PQC_SAMPLE=" + json.dumps(sample, ensure_ascii=False) + ";\n", encoding="utf-8")
     (dest / ".nojekyll").write_text("")

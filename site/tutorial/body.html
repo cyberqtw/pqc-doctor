@@ -1,0 +1,155 @@
+<h1>實測與教學</h1><p class="mut">本頁內容取自 CyberQ 賽博客 2026 年 12 月 3 日的文章〈<a href="https://cyberq.tw/2026/12/03/pqc-doctor-hands-on-tutorial/">NSA 要盤點後量子密碼，從哪裡開始？開源 pqc-doctor 實測：TLS／SSH 掃描、盤點表、CNSA 2.0 與 nginx 修補一次走完</a>〉，所有數字都來自當天的實測，內網主機以角色代稱。不用安裝就能試的線上版在 <a href="https://pqc.cyberq.tw/">pqc.cyberq.tw</a>。</p><nav class="toc"><b>目錄</b><ol><li><a href="#s1">pqc-doctor 負責做什麼</a></li><li><a href="#s2">安裝：一律用容器</a></li><li><a href="#s3">實測一：9 個公開網站</a></li><li><a href="#s4">實測二：自家內網的 5 個服務</a></li><li><a href="#s5">教學一：產出 NSA 盤點表</a></li><li><a href="#s6">教學二：把一台 nginx 修到支援 ML-KEM</a></li><li><a href="#s7">教學三：CNSA 2.0 檢查</a></li><li><a href="#s8">教學四：OpenSSH 的 ML-DSA 主機金鑰</a></li><li><a href="#s9">線上版：pqc.cyberq.tw，不用安裝就能檢查網站</a></li><li><a href="#s10">進階：內網網頁版與 AI 代理人</a></li><li><a href="#s11">範圍與限制</a></li><li><a href="#s12">觀點：盤點表先做出來，比爭論演算法有沒有被破更實際</a></li><li><a href="#s13">延伸閱讀</a></li></ol></nav>
+<p>NSA 12 月 2 日的公告〈Immediate Actions to Push Toward Post-Quantum〉要國家安全系統立即加速轉向後量子密碼，第一件要做的事是盤點，把每個系統在金鑰交換、簽章、憑證上用了哪些演算法列出來，特別標出 CNSA 1.0 與 2.0 都未核准的項目。公告的背景與 Filippo Valsorda 的解讀，請見 CyberQ 前一篇 <a href="https://cyberq.tw/2026/12/03/nsa-cryptography-recommendations/">NSA 要求立即轉向後量子密碼，密碼學大神 Filippo 怎麼解讀？團隊現在該做什麼？</a></p>
+<p>這篇接著回答「盤點要怎麼開始」。CyberQ 用開源工具 <a href="https://github.com/cyberqtw/pqc-doctor">pqc-doctor</a> 實際跑一輪，對象分三組，分別是 9 個公開網站、自家內網的 5 個服務，以及在本機 Docker 裡架的 nginx 與 OpenSSH。過程中示範如何產出 NSA 格式的盤點表、檢查 CNSA 2.0，並把一台 nginx 從不支援 ML-KEM 一路修到 CNSA 2.0 的金鑰交換要求。</p>
+<p>pqc-doctor 與 <a href="https://cyberqtw.github.io/pqc-doctor/">pqc-doctor 修補知識庫與報告檢視器</a>是持續推動後量子學相關專案工作的 CyberQ 開發，並以 Apache-2.0 授權開源的工具。本文所有數字都來自 2026 年 12 月 3 日的實測，判定只代表掃描當下、從掃描位置看到的結果。</p>
+<h2 id="s1">pqc-doctor 負責做什麼</h2>
+<p>pqc-doctor 對 TLS 與 SSH 服務做主動握手，回答三個問題。</p>
+<p><strong>金鑰交換有沒有後量子保護</strong></p>
+<p>TLS 部分會用五種方式握手，預設、只給 ML-KEM、只給傳統群組、HRR 測試（同時宣告 X25519MLKEM768 與 X25519，但只預送 X25519 的金鑰），以及 TLS 1.2 有限體 DHE。SSH 部分讀取伺服器 KEXINIT 的演算法清單，區分 mlkem768x25519（FIPS 203）、只有 sntrup761（有後量子保護但不是 NIST 標準）或完全沒有。SSH 掃描不登入。</p>
+<p><strong>協定底線夠不夠</strong></p>
+<p>TLS 1.2 無法承載混合群組，只支援 TLS 1.2 的服務要先升 TLS 1.3。</p>
+<p><strong>憑證與主機金鑰屬於哪一類</strong></p>
+<p>依 NSA 公告的舉例，把金鑰分成三類。</p>
+<figure><table><thead><tr><th>分類</th><th>例子</th></tr></thead><tbody><tr><td>pqc 後量子</td><td>ML-DSA 憑證、ssh-mldsa44-ed25519、含 ML-KEM 的混合群組</td></tr><tr><td>transitional CNSA 1.0 過渡</td><td>EC P-384、P-521、RSA 3072 以上、ecdsa-sha2-nistp384</td></tr><tr><td>flagged 非 CNSA</td><td>EC P-256、Ed25519、DSA、RSA 低於 3072、X25519 或 P-256 的純傳統金鑰交換</td></tr></tbody></table></figure>
+<p>這個分類只表示「需要盤點與規劃替換」，不代表演算法已被攻破。RSA 不在 NSA 的舉例裡，RSA 2048 被列為非 CNSA，是因為 CNSA 1.0 要求 3072 位元以上。</p>
+<p>偵測到伺服器軟體後，工具會從修補知識庫挑出對應的設定步驟。知識庫涵蓋 nginx、Apache、HAProxy、Caddy、Go 與 Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS，每一條都在 lab 裡實測過，<code>verified = false</code> 的條目（目前只有 IIS）預設不輸出。</p>
+<h2 id="s2">安裝：一律用容器</h2>
+<p>只想檢查網站的話，可以先用不必安裝的線上版 <a href="https://pqc.cyberq.tw/">pqc.cyberq.tw</a>，見下文「線上版」一節。要掃內網、SSH 或產出盤點表，再照以下步驟用容器執行。</p>
+<p>ML-KEM 要 OpenSSL 3.5 以上才支援，而 Ubuntu 24.04、Debian 12、RHEL 9 的系統 OpenSSL 都是 3.0 系列，所以 pqc-doctor 一律包成容器執行。從 GitHub 取得原始碼後建置映像：</p>
+<pre><code>git clone https://github.com/cyberqtw/pqc-doctor.git &amp;&amp; cd pqc-doctor
+docker build -t pqc-doctor:dev .
+docker run --rm --entrypoint sh pqc-doctor:dev -c 'openssl version; ssh -V'
+</code></pre>
+<p>映像以 Alpine 3.24 為底，約 211 MB。我們在已有基底映像的機器上重新建置花了 8.7 秒，映像內是 OpenSSL 3.5.10（12 月 1 日剛發布）與 OpenSSH 10.3p1。Dockerfile 沒有鎖定套件版本，每次建置會拿到 Alpine 當下的版本，所以每份報告開頭都會記下 OpenSSL 與 OpenSSH 版本，比對前後兩次結果時要先看這一行。</p>
+<p>最基本的用法：</p>
+<pre><code>docker run --rm pqc-doctor:dev scan example.com                    # TLS
+docker run --rm pqc-doctor:dev ssh git.example.com                 # SSH
+docker run --rm pqc-doctor:dev scan example.com --profile cnsa2     # 加做 CNSA 2.0
+docker run --rm pqc-doctor:dev fix nginx                           # 查修補步驟
+</code></pre>
+<h2 id="s3">實測一：9 個公開網站</h2>
+<p>我們先在內網部署的 pqc-doctor 網頁版逐一輸入網域，再用 CLI 一次掃描目標清單，兩邊的判定逐項比對一致。網頁版就是 <code>serve</code> 子命令，輸入網域、選 TLS 或 SSH、選一般檢查或加做 CNSA 2.0 即可。</p>
+<figure><img src="shots/pqc-doctor-web-form.webp" alt="pqc-doctor 網頁版的檢測表單" loading="lazy"><figcaption>內網部署的 pqc-doctor 網頁版，也提供回傳 JSON 的 /api/scan</figcaption></figure>
+<p>目標清單是純文字檔，每行「標籤 主機 埠 SNI」：</p>
+<pre><code>mkdir -p out &amp;&amp; chmod 777 out    # 容器以 UID 1000 寫入
+cat &gt; out/targets.txt &lt;&lt;'EOF'
+cyberq cyberq.tw 443 cyberq.tw
+github github.com 443 github.com
+ms-login login.microsoftonline.com 443 login.microsoftonline.com
+EOF
+docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt \
+  --json /out/public.json --inventory /out/public-inventory.csv --html /out/public.html
+</code></pre>
+<p>結果如下（2026 年 12 月 3 日，台灣網路）：</p>
+<figure><table><thead><tr><th>網站</th><th>金鑰交換</th><th>實際協商</th><th>HRR 行為</th><th>葉憑證</th></tr></thead><tbody><tr><td>cyberq.tw（Cloudflare）</td><td>預設協商 ML-KEM</td><td>TLS 1.3／X25519MLKEM768</td><td>會回 HRR</td><td>EC P-256</td></tr><tr><td>www.cloudflare.com</td><td>預設協商 ML-KEM</td><td>TLS 1.3／X25519MLKEM768</td><td>會回 HRR</td><td>EC P-256</td></tr><tr><td>www.gov.tw</td><td>預設協商 ML-KEM</td><td>TLS 1.3／X25519MLKEM768</td><td>會回 HRR</td><td>EC P-256</td></tr><tr><td>www.google.com</td><td>預設協商 ML-KEM</td><td>TLS 1.3／X25519MLKEM768</td><td>會回 HRR</td><td>EC P-256</td></tr><tr><td>www.apple.com</td><td>預設協商 ML-KEM</td><td>TLS 1.3／X25519MLKEM768</td><td>直接接受 X25519</td><td>RSA 2048</td></tr><tr><td>github.com</td><td>不支援</td><td>TLS 1.3／X25519</td><td>直接接受 X25519</td><td>EC P-256</td></tr><tr><td>login.microsoftonline.com</td><td>不支援</td><td>TLS 1.3／secp384r1</td><td>無法判斷</td><td>RSA 2048</td></tr><tr><td>nginx.org</td><td>不支援</td><td>TLS 1.2／X25519</td><td>不適用</td><td>EC P-256</td></tr><tr><td>www.esunbank.com</td><td>不支援</td><td>TLS 1.2／secp256r1</td><td>不適用</td><td>RSA 2048</td></tr></tbody></table></figure>
+<figure><img src="shots/pqc-doctor-viewer-public.webp" alt="pqc-doctor 報告檢視器顯示 9 個公開網站的掃描結果" loading="lazy"><figcaption>把 CLI 產生的 public.json 拖進 GitHub Pages 上的報告檢視器，檔案只在瀏覽器內讀取</figcaption></figure>
+<p>幾個值得注意的地方。</p>
+<p><strong>後量子金鑰交換已經很普遍，憑證還沒有</strong></p>
+<p>9 個網站有 5 個預設協商 X25519MLKEM768，但 9 個的葉憑證全部落在非 CNSA 分類（EC P-256 或 RSA 2048），中繼憑證也一樣。這不是網站管理者能單方面解決的，公開 CA 目前沒有 ML-DSA 憑證可買。工具給的建議是先改用 P-384 或 RSA 3072 並確保能快速輪替，私有 PKI 再評估 ML-DSA。</p>
+<p><strong>「直接接受 X25519」不是缺陷</strong></p>
+<p>Apple 支援 ML-KEM，但用戶端只預送 X25519 金鑰時，它直接接受而不回 HelloRetryRequest 要求改送 ML-KEM。對訪客沒有影響（Chrome、Firefox 等主流瀏覽器預設就會預送 ML-KEM 金鑰），但用被動側錄做盤點時，只看用戶端宣告與最終結果，會把這類伺服器誤判為「拒絕 PQC」。pqc-doctor 的 HRR 測試就是為了把這種情況分出來。</p>
+<p><strong>只支援 TLS 1.2 要先處理協定</strong></p>
+<p>nginx.org 與玉山銀行官網都只協商 TLS 1.2（我們另外用 <code>openssl s_client -tls1_3</code> 確認 nginx.org 會回 protocol version 警示），在這個前提下不可能有混合金鑰交換，修補的第一步是開 TLS 1.3。</p>
+<p><strong>掃網域名稱只看得到 CDN 邊緣</strong></p>
+<p>cyberq.tw 在 Cloudflare 後方，報告會特別註明結果只代表訪客到邊緣這一段，回源到原站那一段要用 <code>scan &lt;原站 IP&gt; --sni cyberq.tw</code> 另外掃。</p>
+<figure><img src="shots/pqc-doctor-web-cyberq-cnsa2.webp" alt="pqc-doctor 網頁版對 cyberq.tw 加做 CNSA 2.0 檢查的結果" loading="lazy"><figcaption>cyberq.tw 加做 CNSA 2.0：金鑰交換已是 X25519MLKEM768，但只給 ML-KEM-1024 時無法握手，憑證也是 P-256，因此判為不符合</figcaption></figure>
+<p>SSH 部分我們掃了 github.com。GitHub 的 SSH 已經預設協商 mlkem768x25519-sha256，比它的 HTTPS 早一步；主機金鑰則提供 ssh-ed25519、ecdsa-sha2-nistp256、rsa-sha2-512、rsa-sha2-256、ssh-rsa 五種，其中 Ed25519、P-256 與 ssh-rsa（SHA-1 簽章）都屬非 CNSA，沒有 ML-DSA 主機金鑰。</p>
+<h2 id="s4">實測二：自家內網的 5 個服務</h2>
+<p>接著掃辦公室內網。以下以角色代稱，不列位址。</p>
+<figure><table><thead><tr><th>服務</th><th>金鑰交換</th><th>憑證或主機金鑰</th><th>盤點結果</th></tr></thead><tbody><tr><td>NAS 反向代理（Caddy）</td><td>預設協商 ML-KEM，會回 HRR</td><td>EC P-256，憑證鏈上層是 P-384</td><td>憑證非 CNSA</td></tr><tr><td>NAS 上的 Portainer</td><td>預設協商 ML-KEM，會回 HRR</td><td>EC P-256</td><td>憑證非 CNSA</td></tr><tr><td>防火牆管理介面（FortiOS）</td><td>預設協商 ML-KEM，會回 HRR</td><td>RSA 4096</td><td>CNSA 1.0 過渡，無非 CNSA 項目</td></tr><tr><td>NAS 的 SSH（OpenSSH 10.5）</td><td>mlkem768x25519</td><td>rsa-sha2、ssh-rsa、nistp256、ed25519</td><td>ssh-rsa、nistp256、ed25519 非 CNSA</td></tr><tr><td>工作站的 SSH（Ubuntu 24.04，OpenSSH 9.6p1）</td><td>只有 sntrup761</td><td>rsa-sha2、nistp256、ed25519</td><td>金鑰交換非 NIST 標準，主機金鑰非 CNSA</td></tr></tbody></table></figure>
+<p>三個 TLS 服務都已經預設協商 ML-KEM，原因是 Caddy 與 Portainer 用的 Go 從 1.24 起預設啟用 X25519MLKEM768，FortiOS 7.6 也已支援。內網真正的缺口在 SSH。</p>
+<figure><img src="shots/pqc-doctor-web-workstation-ssh.webp" alt="pqc-doctor 網頁版掃描工作站 SSH 的結果，只有 sntrup761" loading="lazy"><figcaption>Ubuntu 24.04 內建的 OpenSSH 9.6p1 只有 sntrup761x25519，報告附上 OpenSSH 升級與 ML-DSA 主機金鑰兩條修補建議</figcaption></figure>
+<p><strong>Ubuntu 24.04 的 OpenSSH 只有 sntrup761</strong>　它有後量子保護，但不是 NIST 標準，要求 FIPS 203 的場合必須升級到 OpenSSH 9.9 以上並啟用 mlkem768x25519-sha256。Ubuntu 24.04 是目前最常見的伺服器版本，這個結果應該很有代表性。</p>
+<p><strong>NAS 的 SSH 仍提供 ssh-rsa</strong>　金鑰交換沒問題，但主機金鑰還提供 SHA-1 簽章的 ssh-rsa。這台只在內網使用，我們評估後決定暫不處理，先記在盤點表上，等下次維護窗口一併處理主機金鑰。</p>
+<p><strong>防火牆管理介面反而最乾淨</strong>　FortiOS 管理介面的憑證是 RSA 4096，屬 CNSA 1.0 過渡選項，盤點表上沒有任何非 CNSA 項目。</p>
+<p>另外提醒一點，SSH 掃描雖然不登入，伺服器日誌仍會記一筆 <code>Invalid user pqc-probe ... [preauth]</code>。對有暴力破解告警的環境，掃描前先通知監控人員，或把掃描來源加入例外。</p>
+<h2 id="s5">教學一：產出 NSA 盤點表</h2>
+<p>NSA 要的是一張表，不是一句「已支援 PQC」。<code>--inventory</code> 會輸出 CSV，一列一個服務，欄位對應公告要求記錄的項目：</p>
+<figure><table><thead><tr><th>欄位</th><th>內容</th></tr></thead><tbody><tr><td>protocol、kex_negotiated、pqc_kex</td><td>協定版本、實際協商的群組、能協商的後量子群組</td></tr><tr><td>handshake_sig</td><td>交握簽章演算法，例如 ecdsa_secp256r1_sha256</td></tr><tr><td>leaf_key、leaf_class</td><td>葉憑證金鑰與三分類</td></tr><tr><td>chain</td><td>上層憑證逐張列出，例如「WE1=EC P-256，GTS Root R4=EC P-384」</td></tr><tr><td>tls12_dhe</td><td>TLS 1.2 是否接受有限體 DHE 及群組大小</td></tr><tr><td>ssh_hostkeys</td><td>SSH 主機金鑰清單</td></tr><tr><td>non_cnsa</td><td>彙整所有非 CNSA 項目與原因</td></tr><tr><td>cnsa2</td><td>加 <code>--profile cnsa2</code> 時的 CNSA 2.0 判定</td></tr></tbody></table></figure>
+<p>TLS 與 SSH 分開跑，輸出的欄位相同，可以直接合併成一張表：</p>
+<pre><code>docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/tls.csv
+docker run --rm -v $PWD/out:/out pqc-doctor:dev ssh git.example.com --inventory /out/ssh.csv
+</code></pre>
+<p>產出的 JSON 報告與 CSV 都可以拖進 <a href="https://cyberqtw.github.io/pqc-doctor/viewer.html">報告檢視器</a> 瀏覽。檢視器是純前端頁面，以 CSP 禁止任何網路連線，檔案不會離開瀏覽器，適合把內網掃描結果交給沒有命令列環境的同事看。</p>
+<h2 id="s6">教學二：把一台 nginx 修到支援 ML-KEM</h2>
+<p>接下來在本機 Docker 網路裡重現最常見的三種狀況，每一步都用 pqc-doctor 驗證。測試憑證用 pqc-doctor 映像內的 openssl 產生，nginx 設定只是一個監聽 8443 的 server 區塊，掃描器與 nginx 放在同一個 Docker 網路：</p>
+<pre><code>docker network create pqc-article
+docker run -d --name art-s2 --network pqc-article --network-alias s2 \
+  -v $PWD/certs:/certs:ro -v $PWD/s2.conf:/etc/nginx/nginx.conf:ro nginx:alpine
+docker run --rm --network pqc-article pqc-doctor:dev scan s2:8443 --sni lab.test
+</code></pre>
+<p><strong>第一步：系統套件版 nginx 連結 OpenSSL 3.0</strong>　Ubuntu 24.04 的 nginx 連結 OpenSSL 3.0.13，掃描結果是不支援 ML-KEM，只協商 X25519。報告同時給出 nginx 與「作業系統內建 OpenSSL 3.0 系列」兩條建議。如果直接把 X25519MLKEM768 加進 <code>ssl_ecdh_curve</code>，<code>nginx -t</code> 會失敗，因為 OpenSSL 3.0 根本不認得這個群組名稱。正確順序是先升函式庫，再改設定。</p>
+<figure><img src="shots/pqc-doctor-lab-ubuntu-nginx.webp" alt="Ubuntu 24.04 nginx 掃描結果為不支援 ML-KEM，加入 X25519MLKEM768 後 nginx -t 失敗" loading="lazy"><figcaption>Ubuntu 24.04 的 nginx：不支援 ML-KEM；在 OpenSSL 3.0 上直接加群組，nginx -t 回 group 'X25519MLKEM768' cannot be set</figcaption></figure>
+<p><strong>第二步：函式庫夠新，但設定寫死</strong>　換成 nginx:alpine（OpenSSL 3.5.9）本來就會預設協商 ML-KEM，但如果設定裡有 Mozilla 設定產生器等範本常見的 <code>ssl_ecdh_curve X25519:prime256v1:secp384r1;</code>，函式庫的預設清單會被蓋掉，結果又變回不支援。這是升級後最容易漏掉的一步。</p>
+<p><strong>第三步：套用知識庫片段</strong>　<code>fix nginx</code> 給的片段是把 X25519MLKEM768 放在最前面：</p>
+<pre><code>ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
+</code></pre>
+<p><code>nginx -t</code> 通過後重掃，判定變成預設協商 ML-KEM，實際協商 X25519MLKEM768。也可以直接刪掉 <code>ssl_ecdh_curve</code> 這行，改回函式庫預設。</p>
+<figure><img src="shots/pqc-doctor-lab-nginx-fix.webp" alt="nginx 寫死傳統曲線時不支援 ML-KEM，套用片段後預設協商 X25519MLKEM768" loading="lazy"><figcaption>同一個 nginx:alpine，寫死傳統曲線時不支援 ML-KEM，套用片段後預設協商 X25519MLKEM768</figcaption></figure>
+<h2 id="s7">教學三：CNSA 2.0 檢查</h2>
+<p>CNSA 2.0 要求 ML-KEM-1024，但 OpenSSL 3.5 的預設群組只有 ML-KEM-768 系列。第三步修好的 nginx 加上 <code>--profile cnsa2</code> 重掃，只給 SecP384r1MLKEM1024 與 MLKEM1024 時握手失敗，判定是「不符合」。</p>
+<p><code>fix nginx-cnsa2</code> 的片段是把 SecP384r1MLKEM1024 放在第一位，保留 X25519MLKEM768 給一般用戶端：</p>
+<pre><code>ssl_ecdh_curve SecP384r1MLKEM1024:X25519MLKEM768:X25519:prime256v1:secp384r1;
+</code></pre>
+<p>只改金鑰交換、憑證仍是 P-256 時，判定還是不符合，因為憑證屬非 CNSA。我們把憑證換成 EC P-384 後再掃，判定變成 <code>kex_ready</code>，也就是金鑰交換與加密套件符合 CNSA 2.0（SecP384r1MLKEM1024、TLS_AES_256_GCM_SHA384），憑證仍是 CNSA 1.0 過渡演算法。要完全符合還需要 ML-DSA-87 憑證，公開 CA 目前無法提供。加入 ML-KEM-1024 後，一般用戶端仍協商 X25519MLKEM768，不受影響。</p>
+<figure><img src="shots/pqc-doctor-lab-nginx-cnsa2.webp" alt="nginx 加入 SecP384r1MLKEM1024 並改用 P-384 憑證後，CNSA 2.0 判定為 kex_ready" loading="lazy"><figcaption>加入 SecP384r1MLKEM1024、憑證換成 P-384 後，CNSA 2.0 判定為金鑰交換與加密套件符合，憑證仍為 CNSA 1.0 過渡</figcaption></figure>
+<p>各伺服器的 CNSA 2.0 行為差異很大，lab 實測結果都已寫入知識庫：nginx、Apache、HAProxy、Node 24、JDK 27 都要明確加入 SecP384r1MLKEM1024；Traefik 3.8（Go 1.27.4）預設就接受；Caddy 2.11.9 的 curves 不認得這個名稱，寫入後無法啟動。</p>
+<h2 id="s8">教學四：OpenSSH 的 ML-DSA 主機金鑰</h2>
+<p>SSH 的金鑰交換在 OpenSSH 10.0 起已預設 mlkem768x25519，剩下的是主機金鑰。我們比較兩個 Alpine 容器：</p>
+<ul>
+<li>Alpine 3.24 的 OpenSSH 10.3，<code>ssh-keygen -A</code> 只產生 RSA、ECDSA、Ed25519，盤點結果有兩項非 CNSA。</li>
+<li>Alpine edge 的 OpenSSH 10.6p2，<code>ssh-keygen -A</code> 多產生 MLDSA44-ED25519，sshd 預設就提供 ssh-mldsa44-ed25519。</li>
+</ul>
+<figure><img src="shots/pqc-doctor-lab-openssh-mldsa.webp" alt="OpenSSH 10.3 與 10.6 的主機金鑰比較，10.6 提供 ssh-mldsa44-ed25519" loading="lazy"><figcaption>OpenSSH 10.6 的 ssh-keygen -A 會補產生 ML-DSA 混合主機金鑰並預設提供</figcaption></figure>
+<p>升級既有主機時要注意兩點。<code>ssh-keygen -A</code> 只補缺少的金鑰類型，不會覆蓋既有金鑰；如果 sshd_config 明確列出 HostKey，新金鑰不會被載入，要自己加一行 <code>HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key</code>。另外 ML-DSA-44 方向正確，但 CNSA 2.0 要的是 ML-DSA-87，OpenSSH 10.6 也還沒有 ML-KEM-1024 金鑰交換，SSH 目前沒有辦法完全符合 CNSA 2.0。</p>
+<h2 id="s9">線上版：pqc.cyberq.tw，不用安裝就能檢查網站</h2>
+<p>不想裝 Docker、只想先看看自家網站有沒有支援 ML-KEM，可以直接用線上版 <a href="https://pqc.cyberq.tw/">pqc.cyberq.tw</a>。輸入網域，選一般檢查或加做 CNSA 2.0，通過 Cloudflare Turnstile 人機驗證後就會看到報告。線上版跑的是 GitHub 上公開的最新版 <code>serve --public</code> 公開模式，判定規則與修補知識庫和 CLI 版是同一套。</p>
+<figure><img src="shots/pqc-doctor-online-home-v032.webp" alt="pqc.cyberq.tw 線上版的檢測首頁，含 Cloudflare Turnstile 人機驗證" loading="lazy"><figcaption>pqc.cyberq.tw 的檢測首頁，輸入網域並通過人機驗證後送出</figcaption></figure>
+<p>頁面依瀏覽器語言顯示繁體中文或英文，中文以外的語言一律顯示英文，右上角也可以手動切換。報告、錯誤訊息與修補步驟都有英文版，方便轉給海外的廠商或同事。</p>
+<figure><img src="shots/pqc-doctor-online-result-cyberq-v032.webp" alt="pqc-doctor 線上版對 cyberq.tw 的檢測結果，預設協商 ML-KEM" loading="lazy"><figcaption>檢測結果頁，以 cyberq.tw 為例，網站前面是 Cloudflare，結果代表訪客到 CDN 邊緣這一段</figcaption></figure>
+<figure><img src="shots/pqc-doctor-online-result-en-v032.webp" alt="pqc-doctor 英文版報告，nginx.org 只支援 TLS 1.2 並附 nginx 修補步驟" loading="lazy"><figcaption>英文版報告，以 nginx.org 為例，修補步驟同樣是英文</figcaption></figure>
+<p><strong>線上版和 CLI 版差在哪</strong></p>
+<p>線上版要開放給任何人使用，所以只做「一次檢查一個網站的 443 埠」，其他功能留給 CLI 版。</p>
+<figure><table><thead><tr><th>項目</th><th>線上版 pqc.cyberq.tw</th><th>CLI 版（自行用容器執行）</th></tr></thead><tbody><tr><td>安裝</td><td>不用，瀏覽器開啟即可</td><td>需要 Docker，映像約 211 MB</td></tr><tr><td>檢查對象</td><td>只收網域名稱，一次一個，不收 IP</td><td>網域或 IP，可用目標清單批次掃描</td></tr><tr><td>協定與埠</td><td>只有 TLS 的 443 埠</td><td>任意埠的 TLS，另有 SSH 的金鑰交換與主機金鑰</td></tr><tr><td>內網服務</td><td>不行，網域解析到內部位址就拒絕</td><td>可以，從你所在的網路掃描</td></tr><tr><td>檢查項目</td><td>一般檢查、CNSA 2.0</td><td>同左，另有被動分析（pcap）</td></tr><tr><td>輸出</td><td>網頁報告，繁體中文或英文</td><td>終端摘要、JSON、Markdown、HTML、CSV、NSA 盤點表，目前只有中文</td></tr><tr><td>次數</td><td>每個來源每 10 分鐘 5 次、每天 20 次，同一網域每天實際檢測 10 次，結果快取 15 分鐘</td><td>不限</td></tr><tr><td>紀錄</td><td>為防止濫用，保存來源 IP、網域與結果代碼 30 天</td><td>不外傳，資料留在自己的機器</td></tr><tr><td>AI 代理人</td><td>不提供</td><td>內建 MCP 伺服器</td></tr></tbody></table></figure>
+<p>兩邊的判定來自同一套程式，差別在檢查的位置與範圍。線上版的結果代表從我們的檢測主機看出去的狀態，網站前面有 CDN 時看到的是 CDN 邊緣，原站要用 CLI 版另外掃描。要盤點內網、SSH，或一次掃描很多台主機，也要用 CLI 版。</p>
+<p>為了避免被拿來當掃描跳板，線上版只收網域、只連 443 埠，網域解析到內部位址就拒絕，並以人機驗證、次數上限與全站每日額度限制用量。主機與 CyberQ 網站分開，經 Cloudflare Tunnel 對外，不開放任何連入埠。這些設定都寫在 GitHub README 的「公開模式」一節，想自己架設對外服務可以照著做。網站管理者如果不希望網域被線上版檢測，可以寫信到使用條款頁上的信箱，我們會把網域加入排除名單。</p>
+<h2 id="s10">進階：內網網頁版與 AI 代理人</h2>
+<p><strong>內網網頁版</strong>　讓同事不必裝 Docker 也能自己檢查。我們部署在 NAS 上，設定是唯讀檔案系統、記憶體上限 256 MB、只允許掃描辦公室網段與公網：</p>
+<pre><code>docker run -d --name pqc-doctor -p 8792:8792 --read-only --memory 256m \
+  pqc-doctor:dev serve --bind 0.0.0.0 --allow 192.0.2.0/24
+</code></pre>
+<p>網頁版有位址檢查、埠白名單（443、8443、9443、10443、22、2222）、每個來源每分鐘 10 次的速率限制，但它仍會對使用者輸入的目標主動握手，不建議直接開放到網際網路。要對外提供請改用 <code>serve --public</code> 公開模式，也就是上一節線上版的做法。實測時還發現 v0.2.0 網頁版的一個問題，nginx.org 這類同時有 IPv4 與 IPv6 位址的網域，網頁版會挑到 IPv6 位址，部署環境沒有 IPv6 路由時就顯示無法連線。這個問題已在 0.2.1 修正，改為優先使用 IPv4，所有解析結果仍會逐一經過位址檢查；CLI 版不受影響。</p>
+<p><strong>接給 AI 代理人</strong>　pqc-doctor 內建 stdio MCP 伺服器，提供 <code>scan_tls</code>、<code>scan_ssh</code>、<code>recommend_fix</code>、<code>list_remedies</code>、<code>analyze_pcap</code> 五個工具，repo 裡也附了給代理人讀的手冊 <code>skill/pqc-doctor/SKILL.md</code>。以 Claude Code 為例，不必改設定就能暫時掛上：</p>
+<pre><code>claude --mcp-config lab/mcp.json
+</code></pre>
+<p>我們請它檢查 github.com 的 SSH 並條列主機金鑰盤點結果，它呼叫 <code>scan_ssh</code> 後的回答與 CLI 結果一致，也照手冊規則把 GitHub 標為「該服務尚未支援」，沒有寫成使用者要修補的項目。</p>
+<figure><img src="shots/pqc-doctor-mcp-claude-code.webp" alt="Claude Code 透過 pqc-doctor MCP 檢查 github.com SSH 的回答" loading="lazy"><figcaption>透過 MCP 呼叫 scan_ssh，回答中把非 CNSA 項目寫成合規分類，沒有寫成已被攻破</figcaption></figure>
+<p><strong>被動分析</strong>　<code>passive</code> 子命令可以分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商的群組。本次沒有另外實測，用法與限制請參考前一篇〈<a href="https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/">ExtraHop PQC Readiness 實測</a>〉。被動分析只能說「有觀察到」或「沒觀察到」，不能像主動掃描那樣說「支援」或「不支援」。</p>
+<figure><img src="shots/pqc-doctor-pages-remedies.webp" alt="pqc-doctor 修補知識庫頁面" loading="lazy"><figcaption>修補知識庫公開在 GitHub Pages，只收錄 lab 實測過的條目</figcaption></figure>
+<h2 id="s11">範圍與限制</h2>
+<ul>
+<li><strong>只看伺服器送出的東西</strong>　憑證鏈只看伺服器送出的部分，根憑證庫、私有 CA 階層、韌體與程式碼簽章、程式碼內的密碼學用法都不在範圍內。程式碼部分可以搭配 CycloneDX CBOM。</li>
+<li><strong>不涵蓋 QUIC、IPsec 與資料庫加密</strong>　HTTP/3 走 QUIC，要另外檢查。</li>
+<li><strong>IIS 未驗證</strong>　Windows Schannel 無法在 Linux lab 實測，知識庫條目標為未驗證，預設不輸出。</li>
+<li><strong>只掃你有權限的目標</strong>　主動握手對對方來說就是一次連線，SSH 掃描還會在對方日誌留下登入失敗紀錄。本文的公開網站只做一般握手，沒有任何攻擊行為。</li>
+</ul>
+<h2 id="s12">觀點：盤點表先做出來，比爭論演算法有沒有被破更實際</h2>
+<p>NSA 公告發布後，討論多半集中在「256 位元橢圓曲線是不是已經被破」。CyberQ 認為，這個問題短期內不會有答案，但建議金鑰與憑證盤點表現在就能做。這次實測的結論很清楚：</p>
+<ul>
+<li><strong>金鑰交換是最容易補的一塊</strong>。大型網站、CDN、Go 寫的服務、FortiOS 都已預設 ML-KEM；沒有的多半是 OpenSSL 3.0 的系統套件或寫死的曲線清單，升級加改一行設定就能解決。</li>
+<li><strong>憑證是短期內補不完的一塊</strong>。我們掃的 12 個實際 TLS 服務，沒有一張葉憑證是後量子演算法，公開 CA 也還買不到 ML-DSA 憑證。現在能做的是縮短輪替週期、確保換得動。</li>
+<li><strong>SSH 是最容易被忽略的一塊</strong>。Ubuntu 24.04 的 OpenSSH 只有 sntrup761，NAS 還提供 ssh-rsa，這些平常不會出現在網站掃描報告裡。</li>
+</ul>
+<p>建議的順序是先用 <code>--inventory</code> 把對外服務與內網管理介面跑一輪，把「不支援 ML-KEM」與「只支援 TLS 1.2」列為第一批，SSH 主機金鑰與憑證輪替列為第二批，有 CNSA 2.0 要求的單位再加跑 <code>--profile cnsa2</code>。</p>
+<h2 id="s13">延伸閱讀</h2>
+<p><a href="https://cyberq.tw/2026/12/03/nsa-cryptography-recommendations/">NSA 要求立即轉向後量子密碼，密碼學大神 Filippo 怎麼解讀？團隊現在該做什麼？</a></p>
+<p><a href="https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/">ExtraHop PQC Readiness 實測</a></p>
+<p><a href="https://github.com/cyberqtw/pqc-doctor">pqc-doctor 專案（GitHub）</a></p>
+<p><a href="https://cyberqtw.github.io/pqc-doctor/">pqc-doctor 修補知識庫與報告檢視器</a></p>
+<p><a href="https://www.rfc-editor.org/rfc/rfc10024">RFC 10024：TLS 1.3 的 ML-KEM 混合金鑰交換</a></p>
+<p>延伸閱讀：<a href="https://cyberq.tw/2026/12/03/nsa-cryptography-recommendations/">NSA 要求立即轉向後量子密碼，密碼學大神 Filippo 怎麼解讀？團隊現在該做什麼？</a></p>
+<p>延伸閱讀：<a href="https://cyberq.tw/2026/10/16/quts-hero-h610-public-beta-test/">實測 QuTS hero h6.1.0 Public Beta ：AI Service Center 登場，介面煥然一新且支援後量子密碼學</a></p>
+<p>延伸閱讀：<a href="https://cyberq.tw/2026/04/14/celebrate-world-quantum-day-see-the/">歡慶世界量子日！從布洛赫球看 2026 年量子電腦與晶片新發展</a></p>
+<p>延伸閱讀：<a href="https://cyberq.tw/2026/02/07/ai-deployment-trends-in-2026-quantum-ai/">2026 年 AI 部署趨勢：量子 AI、Agentic AI 與地端 / 混合雲運算全面導入的推論經濟學</a></p>
+<p></p>

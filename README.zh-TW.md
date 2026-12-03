@@ -5,7 +5,7 @@
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.3.2（公開模式改版、品牌與社群預覽圖）。授權 Apache-2.0。
+狀態：v0.3.3（公開模式改版、品牌與社群預覽圖）。授權 Apache-2.0。
 
 - 線上檢測：https://pqc.cyberq.tw/ （不用安裝，一次檢查一個網域的 443 埠；即本專案的 `serve --public`，由 CyberQ 賽博客營運）
 - 專案網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫、本機報告檢視器、[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)；不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）

@@ -178,6 +178,10 @@ button{cursor:pointer;background:#0e7490;border-color:#0e7490;color:#fff;font-we
 .points{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:8px 0 16px}
 .points div{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.points h3{font-size:.95rem;margin:0 0 4px}
 .points p{margin:0;color:var(--mut);font-size:.88rem}
+.more{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:4px 0 20px}
+.more a{display:block;text-decoration:none;border:1px solid var(--line);border-left:4px solid #22b8d8;border-radius:10px;padding:14px 16px;background:var(--card)}
+.more a:hover{border-color:#22b8d8}.more b{display:block;font-size:1.05rem;color:#0e7490;margin-bottom:4px}
+@media (prefers-color-scheme:dark){.more b{color:#5fd4ee}}.more span{display:block;font-size:.95rem;color:var(--fg)}
 .back{margin:0 0 12px}
 footer.site{border-top:1px solid var(--line);margin-top:32px;padding-top:14px;padding-bottom:24px;color:var(--mut);font-size:.85rem}
 footer.site a{color:var(--fg)}
@@ -207,8 +211,9 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <div class="points"><div><h3>金鑰交換</h3><p>是否預設協商 X25519MLKEM768 等混合群組，以及伺服器的群組偏好與 HRR 行為。</p></div>
 <div><h3>憑證與盤點</h3><p>葉憑證與憑證鏈的演算法，依 NSA 2026-12 公告分類為後量子、CNSA 1.0 過渡或非 CNSA。</p></div>
 <div><h3>修補建議</h3><p>推測伺服器軟體（nginx、Apache、HAProxy、Caddy、Node.js、Java 等），只給 lab 實測過的設定。</p></div></div>
-<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>
-<p class="mut">要掃描內部主機、IP、SSH 或大量目標，請使用<a href="{repo}">開源 CLI</a>。修補知識庫、報告檢視器與實測教學在<a href="{pages}">專案網站</a>。</p>""",
+<div class="more"><a href="{repo}"><b>開源 CLI →</b><span>要掃描內部主機、IP、SSH 或大量目標，請使用開源 CLI（GitHub）。</span></a>
+<a href="{pages}"><b>專案網站 →</b><span>修補知識庫、報告檢視器與實測教學。</span></a></div>
+<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>""",
 "en": """<section class="hero"><h1>Is your website post-quantum ready?</h1>
 <p class="lead">Checks whether a website's TLS supports post-quantum key exchange (ML-KEM), and gives lab-tested remediation advice for the server software. Only port 443 of a domain name can be checked. Please only check websites you are authorized to test.</p></section>
 <div class="panel"><form action="{base}/scan" method="post"><input type="hidden" name="lang" value="en">
@@ -218,8 +223,9 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <div class="points"><div><h3>Key exchange</h3><p>Whether hybrid groups such as X25519MLKEM768 are negotiated by default, plus the server's group preference and HRR behavior.</p></div>
 <div><h3>Certificates and inventory</h3><p>Algorithms of the leaf and chain certificates, classified as post-quantum, CNSA 1.0 transitional or non-CNSA per the NSA December 2026 advisory.</p></div>
 <div><h3>Remediation</h3><p>Guesses the server software (nginx, Apache, HAProxy, Caddy, Node.js, Java and more) and only gives settings verified in the lab.</p></div></div>
-<p class="mut">Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>
-<p class="mut">To scan internal hosts, IP addresses, SSH or many targets, use the <a href="{repo}">open-source CLI</a>. The remediation knowledge base, report viewer and hands-on guide (in Chinese) are on the <a href="{pages}">project site</a>.</p>"""}
+<div class="more"><a href="{repo}"><b>Open-source CLI →</b><span>To scan internal hosts, IP addresses, SSH or many targets, use the open-source CLI (GitHub).</span></a>
+<a href="{pages}"><b>Project site →</b><span>Remediation knowledge base, report viewer and hands-on guide (in Chinese).</span></a></div>
+<p class="mut">Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>"""}
 
 # 聯絡信箱包在 email_off 註解裡：Cloudflare 的 Email Obfuscation 會改寫信箱，解碼腳本又會被本頁 CSP 擋下
 TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>使用條款與隱私說明</h1>

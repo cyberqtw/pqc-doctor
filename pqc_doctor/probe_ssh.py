@@ -15,15 +15,17 @@ def _first(pattern, text):
 
 
 def parse(out):
-    server_kex = None
+    server_kex, server_hostkeys = None, []
     lines = out.splitlines()
     for i, line in enumerate(lines):
         if "peer server KEXINIT proposal" in line:
-            for nxt in lines[i + 1:i + 4]:
+            for nxt in lines[i + 1:i + 5]:
                 m = re.search(r"KEX algorithms: (.+)$", nxt)
                 if m:
                     server_kex = [a for a in m.group(1).split(",") if a and not a.startswith(("kex-strict", "ext-info"))]
-                    break
+                m = re.search(r"host key algorithms: (.+)$", nxt)
+                if m:
+                    server_hostkeys = [a for a in m.group(1).strip().split(",") if a]
             break
     kex = _first(r"kex: algorithm: (\S+)", out)
     banner = _first(r"remote software version (.+)$", out)
@@ -37,6 +39,7 @@ def parse(out):
         "negotiated_class": groups.ssh_class(kex),
         "host_key_alg": _first(r"kex: host key algorithm: (\S+)", out),
         "server_kex": server_kex or [],
+        "server_hostkeys": server_hostkeys,
         "server_mlkem": sorted(set(server_kex or []) & groups.SSH_MLKEM),
         "server_sntrup": sorted(set(server_kex or []) & groups.SSH_SNTRUP),
         "error": err,
@@ -57,6 +60,6 @@ def probe(host, port=22, label=None, timeout=10):
         p = subprocess.run(cmd, input="", capture_output=True, encoding="utf-8", errors="replace", timeout=timeout + 5)
         r = parse(p.stderr + p.stdout)
     except subprocess.TimeoutExpired:
-        r = {"ok": False, "error": f"timeout {timeout}s", "server_kex": [], "server_mlkem": [], "server_sntrup": []}
+        r = {"ok": False, "error": f"timeout {timeout}s", "server_kex": [], "server_hostkeys": [], "server_mlkem": [], "server_sntrup": []}
     r.update(label=label or f"{host}:{port}", host=host, port=port)
     return r

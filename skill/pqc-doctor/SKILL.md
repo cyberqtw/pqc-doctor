@@ -1,6 +1,6 @@
 ---
 name: pqc-doctor
-description: 檢查網站、API、管理介面與 SSH 主機是否支援後量子金鑰交換（ML-KEM），並依偵測到的伺服器軟體給出經實驗驗證的修補步驟。使用者提到 PQC、後量子、ML-KEM、X25519MLKEM768、先收集後解密、或要盤點 TLS／SSH 時使用。
+description: 檢查網站、API、管理介面與 SSH 主機是否支援後量子金鑰交換（ML-KEM），盤點憑證與主機金鑰演算法，並依偵測到的伺服器軟體給出經實驗驗證的修補步驟。使用者提到 PQC、後量子、ML-KEM、X25519MLKEM768、先收集後解密、NSA 後量子公告、CNSA 2.0、或要盤點 TLS／SSH 時使用。
 ---
 
 # pqc-doctor 代理人手冊
@@ -15,7 +15,7 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 ## 流程
 
 1. 收集目標：網域、IP:port、SSH 主機。若網站在 CDN 後方，另外問原站 IP，用 `scan_tls` 帶 `sni` 掃原站。
-2. 掃描：TLS 用 `scan_tls`，SSH 用 `scan_ssh`。一次最多 20 個目標。
+2. 掃描：TLS 用 `scan_tls`，SSH 用 `scan_ssh`。一次最多 20 個目標。使用者是國家安全系統、國防供應鏈或明確提到 CNSA 2.0 時，加 `profile: "cnsa2"`。
 3. 解讀：照「報告規則」整理。
 4. 修補：結果附的 `recommendations` 已依軟體挑好；需要細節時用 `recommend_fix`。
 5. 修補後請使用者重跑同一個掃描確認，結果從非 ML-KEM 變成 `X25519MLKEM768`（SSH 為 `mlkem768x25519-sha256`）才算完成。
@@ -31,10 +31,17 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 - SSH 只有 sntrup761x25519 時要說明「有後量子保護，但不是 NIST 標準」。
 - `behind_cdn`：結果代表訪客到 CDN 邊緣，原站要另外掃。
 - `withheld` 列出的修補條目尚未經 lab 驗證，不要當成建議輸出，可以提到「知識庫有未驗證條目」。
+- `verdict.inventory` 對應 NSA 2026-12-02 公告要求的盤點欄位，使用者要「盤點表」時整理成表格。`non_cnsa` 表示 CNSA 1.0 與 2.0 都未核准，
+  **不要說成「已被攻破」**：P-256、X25519、Ed25519 是否已被攻破沒有公開證據，只是部分專家依公告內容做的推論。
+- RSA 不在 NSA 的舉例清單中；RSA 2048 列為非 CNSA 是因為低於 CNSA 1.0 的 3072 位元，說明時要講清楚。
+- 金鑰交換已是 X25519MLKEM768 的服務，即使 X25519 有疑慮，安全性仍由 ML-KEM 支撐，不要建議拿掉混合群組。
+- 公開網站的憑證目前拿不到 ML-DSA：建議是改用 P-384 或 RSA 3072 並準備快速輪替，而不是「換成 ML-DSA」。CDN 邊緣憑證由 CDN 決定。
+- SSH `hostkey = flagged`：建議 OpenSSH 10.6 以上加入 ssh-mldsa44-ed25519 主機金鑰，保留舊金鑰給舊用戶端。
+- `cnsa2.status`：`kex_ready` 代表金鑰交換與加密套件已符合，只差 ML-DSA-87 憑證；OpenSSH 目前無法符合 CNSA 2.0（沒有 ML-KEM-1024 金鑰交換與 ML-DSA-87 主機金鑰）。
 
 ## 範圍外
 
-QUIC（HTTP/3）、IPsec、資料庫與應用層加密、憑證鏈與 CA 階層、程式碼內的密碼學用法（可搭配 CycloneDX CBOM 工具）。遇到時直接說明不在範圍內。
+QUIC（HTTP/3）、IPsec、資料庫與應用層加密、根憑證庫與私有 CA 階層（工具只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內的密碼學用法（可搭配 CycloneDX CBOM 工具）。遇到時直接說明不在範圍內。
 
 ## 改設定前提醒使用者
 

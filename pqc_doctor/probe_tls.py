@@ -4,7 +4,7 @@ import os
 import re
 import subprocess
 
-from . import groups
+from . import cnsa, groups
 
 OPENSSL = os.environ.get("PQC_OPENSSL", "openssl")
 
@@ -14,7 +14,15 @@ MODES = {
     "classical_only": ["-groups", groups.CLASSICAL_PROBE_GROUPS],
     # supported_groups 宣告 ML-KEM，key_share 只預送 X25519，用來觀察伺服器會不會回 HRR
     "hrr": ["-groups", groups.HRR_PROBE_GROUPS],
+    # TLS 1.2 只提供有限體 DHE 套件，檢查伺服器是否仍接受（NSA 公告舉例的已淘汰 DH 群組）
+    "tls12_dhe": ["-tls1_2", "-cipher", "kEDH:@SECLEVEL=0"],
+    # CNSA 2.0 設定檔：ML-KEM-1024（混合或純）、TLS 1.3 的 AES-256 套件
+    "cnsa2_kex": ["-groups", cnsa.CNSA2_TLS_GROUPS],
+    "cnsa2_cipher": ["-tls1_3", "-ciphersuites", cnsa.CNSA2_TLS_CIPHER],
 }
+BASE_MODES = ["default", "pqc_only", "classical_only", "hrr", "tls12_dhe"]
+PROFILE_MODES = {"cnsa2": ["cnsa2_kex", "cnsa2_cipher"]}
+PEM_RE = re.compile(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.S)
 
 ERR_RE = re.compile(r"alert|errno|refused|unreachable|lookup|timed out|reset|no protocols|wrong version", re.I)
 
@@ -45,7 +53,7 @@ def _group_from_tempkey(s):
     # "X25519, 253 bits" 或 "ECDH, prime256v1, 256 bits"
     parts = [p.strip() for p in s.split(",")]
     if parts[0] in ("ECDH", "DH") and len(parts) > 1:
-        return groups.normalize(parts[1]) if parts[0] == "ECDH" else f"DH-{parts[1]}"
+        return groups.normalize(parts[1]) if parts[0] == "ECDH" else f"DH-{parts[1].split()[0]}"
     return groups.normalize(parts[0])
 
 
@@ -65,7 +73,7 @@ def parse_s_client(out):
         if ERR_RE.search(line) and not line.startswith(("<<<", ">>>")):
             err = re.sub(r"^[0-9A-F]+:error:[0-9A-F]+:", "", line.strip())[:100]
             break
-    m = re.search(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", out, re.S)
+    pems = PEM_RE.findall(out)
     ok = cipher is not None
     return {
         "ok": ok,
@@ -78,7 +86,7 @@ def parse_s_client(out):
         "server_key_bits": int(_first(r"^Server public key is (\d+) bit", out) or 0) or None,
         "alpn": _first(r"^ALPN protocol: (\S+)", out),
         "error": None if ok else (err or "handshake failed"),
-        "_pem": m.group(0) if m else None,
+        "_pems": pems,
     }
 
 
@@ -93,7 +101,7 @@ def cert_info(pem):
         "subject": _first(r"^subject=(.+)$", t),
         "issuer": _first(r"^issuer=(.+)$", t),
         "not_after": _first(r"^notAfter=(.+)$", t),
-        "key_alg": {"id-ecPublicKey": "EC", "rsaEncryption": "RSA"}.get(alg, alg),
+        "key_alg": {"id-ecPublicKey": "EC", "rsaEncryption": "RSA", "dsaEncryption": "DSA"}.get(alg, alg),
         "key_bits": int(_first(r"Public-Key: \((\d+) bit\)", t) or 0) or None,
         "curve": _first(r"NIST CURVE: (\S+)", t) or _first(r"ASN1 OID: (\S+)", t),
         "sig_alg": _first(r"Signature Algorithm: (\S+)", t),
@@ -107,6 +115,8 @@ def handshake(host, port, sni, mode, timeout=12):
         cmd += ["-servername", sni]
     else:
         cmd += ["-noservername"]
+    if mode == "default":
+        cmd += ["-showcerts"]  # 取得伺服器送出的完整憑證鏈（通常不含根憑證）
     cmd += MODES[mode]
     try:
         p = subprocess.run(cmd, input="", capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
@@ -115,14 +125,17 @@ def handshake(host, port, sni, mode, timeout=12):
         return {"ok": False, "error": f"timeout {timeout}s", "hrr": False}
 
 
-def probe(host, port=443, sni=None, label=None, modes=None, timeout=12):
-    modes = modes or list(MODES)
-    res = {"label": label or f"{host}:{port}", "host": host, "port": port, "sni": sni, "modes": {}}
-    pem = None
+def probe(host, port=443, sni=None, label=None, modes=None, timeout=12, profile=None):
+    modes = modes or BASE_MODES + PROFILE_MODES.get(profile, [])
+    res = {"label": label or f"{host}:{port}", "host": host, "port": port, "sni": sni, "profile": profile, "modes": {}}
+    pems = []
     for mode in modes:
         r = handshake(host, port, sni, mode, timeout)
-        pem = pem or r.pop("_pem", None)
-        r.pop("_pem", None)
+        got = r.pop("_pems", None) or []
+        if got and (mode == "default" or not pems):
+            pems = got
         res["modes"][mode] = r
-    res["cert"] = cert_info(pem)
+    chain = [c for c in (cert_info(p) for p in pems) if c]
+    res["cert"] = chain[0] if chain else None
+    res["chain"] = chain[1:]
     return res

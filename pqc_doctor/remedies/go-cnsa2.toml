@@ -1,0 +1,23 @@
+id = "go-cnsa2"
+name = "Go 程式與 Traefik：CNSA 2.0（ML-KEM-1024）"
+detect = ["traefik", "portainer", "go"]
+protocol = "tls-cnsa2"
+verified = true
+verified_on = "2026-12-03 lab：traefik 3.8.0（Go 1.27.4）預設就接受 SecP384r1MLKEM1024；curvePreferences 寫死 X25519、CurveP256 時失去；套用片段後恢復"
+summary = "以 Go 1.27 建置的服務預設就接受 SecP384r1MLKEM1024。更早的 Go 版本未實測。失去支援通常是設定寫死了群組清單。"
+requires = "Go 1.27 以上建置（實測 1.27.4）"
+steps = [
+  "確認建置用的 Go 版本（`go version -m <binary>`）。",
+  "Traefik：TLS options 若有 curvePreferences，加入 SecP384r1MLKEM1024；沒有設定則維持預設即可。",
+  "自行開發的 Go 程式若設定了 tls.Config.CurvePreferences，要把 ML-KEM-1024 混合群組加回清單（常數名稱請依所用 Go 版本的 crypto/tls 文件確認）。",
+]
+snippet = '''
+# Traefik dynamic config
+tls:
+  options:
+    default:
+      curvePreferences: [SecP384r1MLKEM1024, X25519MLKEM768, X25519, CurveP256]
+'''
+pitfalls = ["GODEBUG 關閉 ML-KEM 的設定（例如 tlsmlkem=0）也會影響 ML-KEM-1024，檢查容器環境變數。"]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://doc.traefik.io/traefik/https/tls/#curve-preferences", "https://pkg.go.dev/crypto/tls#CurveID"]

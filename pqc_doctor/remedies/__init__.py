@@ -42,14 +42,22 @@ def recommend_tls(verdict, fp, include_unverified=False):
     if needs_fix:
         found = [r for r in match(ids, "tls") if r["id"] != "cloudflare"]
         recs += found or [GENERIC_TLS]
+    cn = verdict.get("cnsa2")
+    if cn and not cn.get("kex"):
+        recs += match(ids, "tls-cnsa2")
     return _filter(recs, include_unverified)
 
 
 def recommend_ssh(verdict, fp, include_unverified=False):
-    if verdict["kex"] in ("pqc_mlkem", "unreachable"):
+    if verdict["kex"] == "unreachable":
         return {"recommendations": [], "withheld": []}
     ids = [c["software"] for c in (fp or {}).get("candidates", [])]
-    return _filter(match(ids, "ssh"), include_unverified)
+    recs = []
+    if verdict["kex"] != "pqc_mlkem":
+        recs += match(ids, "ssh")
+    if verdict.get("hostkey") == "flagged":
+        recs += match(ids, "ssh-hostkey")
+    return _filter(recs, include_unverified)
 
 
 def _filter(recs, include_unverified):

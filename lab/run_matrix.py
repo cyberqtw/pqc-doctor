@@ -40,6 +40,23 @@ SSH_SNIPPET = "mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve255
 
 APK_SSHD = "apk add -q --no-cache openssh-server >/dev/null && ssh-keygen -A >/dev/null && exec /usr/sbin/sshd -D -e {opt}"
 
+# CNSA 2.0：ML-KEM-1024 混合群組放第一位，保留 X25519MLKEM768 給一般用戶端
+NGINX_CNSA2 = "ssl_ecdh_curve SecP384r1MLKEM1024:X25519MLKEM768:X25519:prime256v1:secp384r1;"
+APACHE_CNSA2 = "SSLOpenSSLConfCmd Groups SecP384r1MLKEM1024:X25519MLKEM768:X25519:secp256r1:secp384r1"
+HAPROXY_CNSA2 = "ssl-default-bind-curves SecP384r1MLKEM1024:X25519MLKEM768:X25519:P-256"
+NODE_CNSA2 = "ecdhCurve: 'SecP384r1MLKEM1024:X25519MLKEM768:X25519:P-256',"
+JAVA_CNSA2 = "-Djdk.tls.namedGroups=SecP384r1MLKEM1024,X25519MLKEM768,x25519,secp256r1,secp384r1"
+TRAEFIK_CNSA2 = "curvePreferences: [SecP384r1MLKEM1024, X25519MLKEM768, X25519, CurveP256]"
+CADDY_CNSA2 = "{\n        curves secp384r1mlkem1024 x25519mlkem768 x25519 secp256r1\n    }"
+# TLS 1.2 DHE：加一張 RSA 憑證與 ffdhe2048 參數，開放 DHE-RSA 套件
+NGINX_DHE = ("ssl_certificate /certs/rsa.crt; ssl_certificate_key /certs/rsa.key; ssl_dhparam /certs/dh2048.pem; "
+             "ssl_ciphers DHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256;")
+# OpenSSH 10.6：ssh-keygen -A 會產生 ssh-mldsa44-ed25519 主機金鑰；sshd_config 明確列出 HostKey 時要自己加上
+EDGE_SSHD = "apk add -q --no-cache openssh-server openssh-keygen >/dev/null && ssh-keygen -A >/dev/null && exec /usr/sbin/sshd -D -e {opt}"
+CLASSIC_HOSTKEYS = ("-o HostKey=/etc/ssh/ssh_host_ed25519_key -o HostKey=/etc/ssh/ssh_host_ecdsa_key "
+                    "-o HostKey=/etc/ssh/ssh_host_rsa_key")
+MLDSA_HOSTKEYS = "-o HostKey=/etc/ssh/ssh_host_mldsa44_ed25519_key " + CLASSIC_HOSTKEYS
+
 
 def case(name, remedy, kind, image, conf, include, expect, cmd=None, conf_path=None, extra=None):
     return dict(name=name, remedy=remedy, kind=kind, image=image, conf=conf, include=include,
@@ -113,6 +130,45 @@ CASES = [
          cmd=["sh", "-c", APK_SSHD.format(opt=f"-o KexAlgorithms={SSH_SNIPPET}")]),
     case("openssh-alpine3.24-default", "openssh", "ssh", "alpine:3.24", None, "", "pqc_mlkem_first",
          cmd=["sh", "-c", APK_SSHD.format(opt="")]),
+
+    # ---- 2026-12-03 起：NSA 公告後新增的檢查 ----
+    # CNSA 2.0（--profile cnsa2）：只給 SecP384r1MLKEM1024 與 MLKEM1024 時能否握手
+    case("cnsa2-nginx-alpine-default", "nginx-cnsa2", "tls-cnsa2", "nginx:alpine", "nginx.conf", "", "cnsa2_kex_no", conf_path="/etc/nginx/nginx.conf"),
+    case("cnsa2-nginx-alpine-snippet", "nginx-cnsa2", "tls-cnsa2", "nginx:alpine", "nginx.conf", NGINX_CNSA2, "cnsa2_kex_ok", conf_path="/etc/nginx/nginx.conf"),
+    *[case(f"cnsa2-apache-trixie-{v}", "apache-cnsa2", "tls-cnsa2", "httpd:2.4", "httpd.conf", inc, exp,
+           cmd=["httpd", "-f", "/lab/httpd.conf", "-DFOREGROUND"], conf_path="/lab/httpd.conf",
+           extra={"ROOT": "/usr/local/apache2", "USER": "daemon", "UNIXD": "LoadModule unixd_module modules/mod_unixd.so"})
+      for v, inc, exp in (("default", "", "cnsa2_kex_no"), ("snippet", APACHE_CNSA2, "cnsa2_kex_ok"))],
+    *[case(f"cnsa2-haproxy-trixie-{v}", "haproxy-cnsa2", "tls-cnsa2", "haproxy:lts", "haproxy.cfg", inc, exp,
+           cmd=["haproxy", "-f", "/lab/haproxy.cfg", "-db"], conf_path="/lab/haproxy.cfg")
+      for v, inc, exp in (("default", "", "cnsa2_kex_no"), ("snippet", HAPROXY_CNSA2, "cnsa2_kex_ok"))],
+    # Caddy 2.11.9 預設不提供 ML-KEM-1024，curves 也不認得 secp384r1mlkem1024（設定被拒、無法啟動）
+    case("cnsa2-caddy-2.11-default", "caddy-cnsa2", "tls-cnsa2", "caddy:alpine", "Caddyfile", "", "cnsa2_kex_no",
+         cmd=["caddy", "run", "--config", "/lab/Caddyfile", "--adapter", "caddyfile"], conf_path="/lab/Caddyfile"),
+    case("cnsa2-caddy-2.11-snippet", "caddy-cnsa2", "configtest", "caddy:alpine", "Caddyfile", CADDY_CNSA2, "configtest_fail",
+         cmd=["caddy", "run", "--config", "/lab/Caddyfile", "--adapter", "caddyfile"], conf_path="/lab/Caddyfile"),
+    # Traefik 3.8（Go 1.27）預設就接受 SecP384r1MLKEM1024；寫死舊清單會失去
+    *[case(f"cnsa2-traefik-3.8-{v}", "go-cnsa2", "tls-cnsa2", "traefik:latest", "traefik.yml", inc, exp,
+           cmd=["traefik", "--entrypoints.websecure.address=:8443", "--providers.file.filename=/lab/traefik.yml"], conf_path="/lab/traefik.yml")
+      for v, inc, exp in (("default", "", "cnsa2_kex_ok"), ("pinned", TRAEFIK_PINNED, "cnsa2_kex_no"), ("snippet", TRAEFIK_CNSA2, "cnsa2_kex_ok"))],
+    *[case(f"cnsa2-node-24-{v}", "nodejs-cnsa2", "tls-cnsa2", "node:24-alpine", "server.js", inc, exp,
+           cmd=["node", "/lab/server.js"], conf_path="/lab/server.js")
+      for v, inc, exp in (("default", "", "cnsa2_kex_no"), ("snippet", NODE_CNSA2, "cnsa2_kex_ok"))],
+    *[case(f"cnsa2-java-27-{v}", "java-cnsa2", "tls-cnsa2", "eclipse-temurin:27-jdk", "Server.java", "", exp,
+           cmd=["java", *opt, "/lab/Server.java"], conf_path="/lab/Server.java")
+      for v, opt, exp in (("default", [], "cnsa2_kex_no"), ("snippet", [JAVA_CNSA2], "cnsa2_kex_ok"))],
+    # TLS 1.2 有限體 DHE 偵測
+    case("dhe-nginx-alpine-default", "-", "tls-dhe", "nginx:alpine", "nginx.conf", "", "dhe_rejected", conf_path="/etc/nginx/nginx.conf"),
+    case("dhe-nginx-alpine-enabled", "-", "tls-dhe", "nginx:alpine", "nginx.conf", NGINX_DHE, "dhe_accepted", conf_path="/etc/nginx/nginx.conf"),
+    # SSH 主機金鑰軸
+    case("hostkey-alpine3.24-default", "openssh-mldsa-hostkey", "ssh-hostkey", "alpine:3.24", None, "", "hostkey_flagged",
+         cmd=["sh", "-c", APK_SSHD.format(opt="")]),
+    case("hostkey-edge-default", "openssh-mldsa-hostkey", "ssh-hostkey", "alpine:edge", None, "", "hostkey_pqc",
+         cmd=["sh", "-c", EDGE_SSHD.format(opt="")]),
+    case("hostkey-edge-pinned", "openssh-mldsa-hostkey", "ssh-hostkey", "alpine:edge", None, "", "hostkey_flagged",
+         cmd=["sh", "-c", EDGE_SSHD.format(opt=CLASSIC_HOSTKEYS)]),
+    case("hostkey-edge-snippet", "openssh-mldsa-hostkey", "ssh-hostkey", "alpine:edge", None, "", "hostkey_pqc",
+         cmd=["sh", "-c", EDGE_SSHD.format(opt=MLDSA_HOSTKEYS)]),
 ]
 
 
@@ -127,7 +183,10 @@ def prepare():
     sh(["docker", "run", "--rm", "--user", "1000", "-v", f"{WORK / 'certs'}:/c", "--entrypoint", "sh", SCANNER, "-c",
         "openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -subj /CN=lab.test "
         "-addext subjectAltName=DNS:lab.test -keyout /c/server.key -out /c/server.crt 2>/dev/null && cat /c/server.crt /c/server.key > /c/server.pem"
-        " && openssl pkcs12 -export -in /c/server.crt -inkey /c/server.key -out /c/server.p12 -passout pass:changeit"])
+        " && openssl pkcs12 -export -in /c/server.crt -inkey /c/server.key -out /c/server.p12 -passout pass:changeit"
+        " && openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=lab.test -addext subjectAltName=DNS:lab.test"
+        " -keyout /c/rsa.key -out /c/rsa.crt 2>/dev/null"
+        " && openssl genpkey -genparam -algorithm DH -pkeyopt group:ffdhe2048 -out /c/dh2048.pem"])
     for f in (WORK / "certs").iterdir():
         f.chmod(0o644)  # 測試用拋棄式金鑰，讓非 root 的 haproxy 讀得到
     sh(["docker", "build", "-q", "-t", UBUNTU, "-f", str(LAB / "ubuntu2404.Dockerfile"), str(LAB)])
@@ -175,9 +234,12 @@ def start(c):
 
 
 def scan(c):
-    sub = "scan" if c["kind"] == "tls" else "ssh"
-    target = f"{c['name']}:8443" if c["kind"] == "tls" else f"{c['name']}:22"
-    extra = ["--sni", "lab.test", "--timeout", "6"] if c["kind"] == "tls" else []
+    is_tls = c["kind"].startswith("tls")
+    sub = "scan" if is_tls else "ssh"
+    target = f"{c['name']}:8443" if is_tls else f"{c['name']}:22"
+    extra = ["--sni", "lab.test", "--timeout", "6"] if is_tls else []
+    if c["kind"] == "tls-cnsa2":
+        extra += ["--profile", "cnsa2"]
     for _ in range(20):
         r = sh(["docker", "run", "--rm", "--network", NET, SCANNER, sub, target, *extra,
                 "--json", "-"], check=False)
@@ -185,7 +247,8 @@ def scan(c):
             res = json.loads(r.stdout)["results"][0]
         except (json.JSONDecodeError, KeyError, IndexError):
             res = {"verdict": {"kex": "scanner_error"}, "error": r.stderr[-300:]}
-        if res.get("verdict", {}).get("kex") != "unreachable":
+        # pqc_supported＝預設模式暫時失敗（Traefik 的 file provider 剛載入時偶發），重測
+        if res.get("verdict", {}).get("kex") not in ("unreachable", "pqc_supported"):
             return res
         time.sleep(3)  # 服務還在啟動或在容器內安裝套件
     return res
@@ -195,6 +258,14 @@ def actual(c, res, ct):
     if c["kind"] == "configtest":
         return "configtest_fail" if ct["exit"] != 0 else "configtest_ok"
     k = res["verdict"]["kex"]
+    if k in ("unreachable", "scanner_error"):
+        return k
+    if c["kind"] == "tls-cnsa2":
+        return "cnsa2_kex_ok" if (res["verdict"].get("cnsa2") or {}).get("kex") else "cnsa2_kex_no"
+    if c["kind"] == "tls-dhe":
+        return "dhe_accepted" if (res["verdict"].get("inventory") or {}).get("tls12_dhe") else "dhe_rejected"
+    if c["kind"] == "ssh-hostkey":
+        return f"hostkey_{res['verdict'].get('hostkey')}"
     if c["kind"] == "ssh" and k == "pqc_mlkem":
         first = (res.get("server_kex") or [None])[0]
         return "pqc_mlkem_first" if first in res.get("server_mlkem", []) else "pqc_mlkem"
@@ -221,11 +292,16 @@ def main():
             got = actual(c, res, ct)
             row = {"case": c["name"], "remedy": c["remedy"], "image": c["image"], "include": c["include"],
                    "expect": c["expect"], "got": got, "pass": got == c["expect"]}
-            if c["kind"] == "tls" and res and "modes" in res:
+            if c["kind"].startswith("tls") and res and "modes" in res:
                 row["default_group"] = res["modes"]["default"].get("group")
-            if c["kind"] == "ssh" and res:
+                if "cnsa2_kex" in res["modes"]:
+                    row["cnsa2_group"] = res["modes"]["cnsa2_kex"].get("group") or res["modes"]["cnsa2_kex"].get("error")
+                if c["kind"] == "tls-dhe":
+                    row["tls12_dhe"] = res["modes"].get("tls12_dhe", {}).get("group")
+            if c["kind"].startswith("ssh") and res:
                 row["banner"] = res.get("banner")
                 row["server_kex_first"] = (res.get("server_kex") or [None])[0]
+                row["server_hostkeys"] = res.get("server_hostkeys")
             if ct:
                 row["log"] = ct["log"]
             if not row["pass"] and c["kind"] != "configtest":

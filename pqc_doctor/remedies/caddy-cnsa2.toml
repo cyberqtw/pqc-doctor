@@ -1,0 +1,17 @@
+id = "caddy-cnsa2"
+name = "Caddy：CNSA 2.0（ML-KEM-1024）"
+detect = ["caddy"]
+protocol = "tls-cnsa2"
+verified = true
+verified_on = "2026-12-03 lab：caddy 2.11.9 預設不接受 ML-KEM-1024；tls 的 curves 寫 secp384r1mlkem1024 會回 Wrong curve name，Caddy 無法啟動"
+summary = "Caddy 2.11.9 無法透過 Caddyfile 啟用 ML-KEM-1024。要符合 CNSA 2.0 的金鑰交換，需在前面放支援的反向代理，或改用其他伺服器。"
+requires = ""
+steps = [
+  "不要在 curves 加 secp384r1mlkem1024，2.11.9 會拒絕設定、服務起不來。",
+  "需要 CNSA 2.0 時，在 Caddy 前面放 nginx、HAProxy 或 Traefik（Go 1.27 預設已接受 ML-KEM-1024）終結 TLS。",
+  "追蹤 Caddy 版本說明，支援新曲線名稱後再改回直接設定。",
+]
+snippet = ""
+pitfalls = ["一般用途不需要 ML-KEM-1024；Caddy 2.10 以上預設的 X25519MLKEM768 已提供後量子金鑰交換。"]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://caddyserver.com/docs/caddyfile/directives/tls"]

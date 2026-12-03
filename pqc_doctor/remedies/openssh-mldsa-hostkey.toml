@@ -1,0 +1,28 @@
+id = "openssh-mldsa-hostkey"
+name = "OpenSSH：ML-DSA 主機金鑰"
+detect = ["openssh"]
+protocol = "ssh-hostkey"
+verified = true
+verified_on = "2026-12-03 lab：Alpine 3.24 OpenSSH 10.3 只有 RSA、ECDSA P-256、Ed25519；Alpine edge OpenSSH 10.6p2 的 ssh-keygen -A 會產生 ssh-mldsa44-ed25519 並預設提供；sshd 以 HostKey 明確列出舊金鑰時不提供，加上 HostKey 行後恢復"
+summary = "OpenSSH 10.6 支援 ssh-mldsa44-ed25519 主機金鑰（ML-DSA-44 與 Ed25519 混合）。新安裝預設就有；升級的主機與自訂 HostKey 的設定需要自己補。"
+requires = "OpenSSH 10.6 以上（實測 10.6p2）"
+steps = [
+  "升級到 OpenSSH 10.6 以上後執行 `ssh-keygen -A`，只會補產生缺少的主機金鑰類型，不會覆蓋既有金鑰。",
+  "若 sshd_config 有明確的 HostKey 行，加上 /etc/ssh/ssh_host_mldsa44_ed25519_key；沒有 HostKey 行時 sshd 會自動載入。",
+  "保留既有的 Ed25519、ECDSA、RSA 主機金鑰，舊版用戶端才能繼續連線。",
+  "`sshd -t` 檢查後重新載入；保留一個已登入的工作階段。",
+  "通知使用者與自動化系統：新主機金鑰的指紋要加入 known_hosts（OpenSSH 的 UpdateHostKeys 會自動學習）。",
+]
+snippet = '''
+# /etc/ssh/sshd_config.d/50-pqc-hostkey.conf（只有在主設定已明確列出 HostKey 時才需要）
+HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_rsa_key
+'''
+pitfalls = [
+  "ML-DSA-44 符合後量子簽章的方向，但 CNSA 2.0 要求 ML-DSA-87；OpenSSH 目前沒有 ML-DSA-87 主機金鑰。",
+  "只有 OpenSSH 10.6 以上的用戶端會使用新主機金鑰；GitHub 等服務的使用者金鑰支援另行確認。",
+]
+verify = "pqc-doctor ssh <host>"
+sources = ["https://www.openssh.com/releasenotes.html"]

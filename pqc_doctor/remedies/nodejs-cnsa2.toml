@@ -1,0 +1,21 @@
+id = "nodejs-cnsa2"
+name = "Node.js：CNSA 2.0（ML-KEM-1024）"
+detect = ["nodejs", "express"]
+protocol = "tls-cnsa2"
+verified = true
+verified_on = "2026-12-03 lab：node 24.22.3（OpenSSL 3.5.9）預設不接受 ML-KEM-1024；ecdhCurve 套用片段後協商 SecP384r1MLKEM1024"
+summary = "Node.js 內建 OpenSSL 3.5 的預設群組不含 ML-KEM-1024，需要在 ecdhCurve 明確加入。"
+requires = "Node 22（新版）、24、26（內建 OpenSSL 3.5）"
+steps = [
+  "在 https.createServer 或 tls.createServer 的選項加入 ecdhCurve，SecP384r1MLKEM1024 放第一位。",
+  "重新啟動後用 `pqc-doctor scan <host> --profile cnsa2` 重測。",
+]
+snippet = '''
+const opts = {
+  key, cert,
+  ecdhCurve: 'SecP384r1MLKEM1024:X25519MLKEM768:X25519:P-256',
+};
+'''
+pitfalls = ["Node 20 內建 OpenSSL 3.0，不認得這些名稱，啟動會失敗。"]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://nodejs.org/api/tls.html#tlscreatesecurecontextoptions"]

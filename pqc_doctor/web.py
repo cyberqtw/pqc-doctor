@@ -81,8 +81,9 @@ input[name=target]{{flex:1 1 260px}}button{{cursor:pointer}}</style></head><body
 <input name="target" placeholder="example.com 或 example.com:8443" required>
 <input name="sni" placeholder="SNI（選填，掃 IP 時使用）">
 <select name="type"><option value="tls">TLS</option><option value="ssh">SSH</option></select>
+<select name="profile"><option value="">一般檢查</option><option value="cnsa2">加做 CNSA 2.0</option></select>
 <button>檢測</button></form>
-<p class="mut">API：GET /api/scan?target=&lt;host[:port]&gt;&amp;type=tls|ssh&amp;sni=&lt;name&gt; 回傳 JSON。</p>
+<p class="mut">API：GET /api/scan?target=&lt;host[:port]&gt;&amp;type=tls|ssh&amp;sni=&lt;name&gt;&amp;profile=cnsa2 回傳 JSON。</p>
 </body></html>"""
 
 
@@ -123,6 +124,9 @@ def make_handler(policy, limiter):
             kind = q.get("type", "tls")
             if kind not in ("tls", "ssh"):
                 return self._error(400, "type 只能是 tls 或 ssh", as_json)
+            profile = q.get("profile") or None
+            if profile and profile not in scan.PROFILES:
+                return self._error(400, "profile 只能是 cnsa2", as_json)
             target = (q.get("target") or "").strip()
             if not target or len(target) > 255:
                 return self._error(400, "缺少目標", as_json)
@@ -138,9 +142,9 @@ def make_handler(policy, limiter):
             try:
                 if kind == "tls":
                     sni = (q.get("sni") or "").strip() or (None if scan._is_ip(host) else host)
-                    res = scan.tls_one(ip, port, sni=sni, label=f"{host}:{port}")
+                    res = scan.tls_one(ip, port, sni=sni, label=f"{host}:{port}", profile=profile)
                 else:
-                    res = scan.ssh_one(ip, port, label=f"{host}:{port}")
+                    res = scan.ssh_one(ip, port, label=f"{host}:{port}", profile=profile)
             finally:
                 limiter.sem.release()
             env = scan.envelope([res])

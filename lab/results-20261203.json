@@ -1,0 +1,689 @@
+{
+  "date": "2026-12-03",
+  "scanner": "pqc-doctor:dev",
+  "images": {
+    "pqc-lab-ubuntu2404:1": "sha256:c3fff0ac3ba5",
+    "nginx:alpine": "sha256:7f2d42982b61",
+    "httpd:2.4": "sha256:a43baec365e4",
+    "haproxy:lts": "sha256:dd1de1cec0e0",
+    "caddy:2.8-alpine": "sha256:5b8bf58dbe5e",
+    "caddy:alpine": "sha256:6e5bf6e6409f",
+    "traefik:v3.1": "sha256:e465c1402a4b",
+    "traefik:latest": "sha256:971b51058015",
+    "node:20-alpine": "sha256:cd266ddf7e80",
+    "node:24-alpine": "sha256:9ca3f7b76099",
+    "eclipse-temurin:21-jdk": "sha256:63bb4b7fbcbd",
+    "eclipse-temurin:25.0.4_7-jdk": "sha256:dd5502340bed",
+    "eclipse-temurin:25.0.5_8-jdk": "sha256:575b0d8ef2eb",
+    "eclipse-temurin:27-jdk": "sha256:366ed64dc082",
+    "alpine:3.21": "sha256:ed2dcc567935",
+    "alpine:3.24": "sha256:abbc135a7d39",
+    "alpine:edge": "sha256:39dd8dce76de"
+  },
+  "results": [
+    {
+      "case": "nginx-ubuntu2404-default",
+      "remedy": "nginx",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "nginx-ubuntu2404-snippet",
+      "remedy": "nginx",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;",
+      "expect": "configtest_fail",
+      "got": "configtest_fail",
+      "pass": true,
+      "log": "2026/12/03 03:25:30 [emerg] 1#1: SSL_CTX_set1_curves_list(\"X25519MLKEM768:X25519:prime256v1:secp384r1\") failed (SSL: error:0A080106:SSL routines::passed invalid argument:group 'X25519MLKEM768' cannot be set)\nnginx: configuration file /etc/nginx/nginx.conf test failed\n"
+    },
+    {
+      "case": "nginx-alpine-default",
+      "remedy": "nginx",
+      "image": "nginx:alpine",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "nginx-alpine-pinned",
+      "remedy": "nginx",
+      "image": "nginx:alpine",
+      "include": "ssl_ecdh_curve X25519:prime256v1:secp384r1;",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "nginx-alpine-snippet",
+      "remedy": "nginx",
+      "image": "nginx:alpine",
+      "include": "ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "apache-ubuntu2404-default",
+      "remedy": "apache",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "apache-ubuntu2404-snippet",
+      "remedy": "apache",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1",
+      "expect": "configtest_fail",
+      "got": "configtest_fail",
+      "pass": true,
+      "log": "t:8443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)\n[Thu Dec 03 03:25:32.971367 2026] [ssl:emerg] [pid 1:tid 265002590810144] AH02407: \"SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1\" failed for lab.test:8443\n[Thu Dec 03 03:25:32.971375 2026] [ssl:emerg] [pid 1:tid 265002590810144] SSL Library Error: error:0A080106:SSL routines::passed invalid argument (group 'X25519MLKEM768' cannot be set)\n[Thu Dec 03 03:25:32.971378 2026] [ssl:emerg] [pid 1:tid 265002590810144] AH02312: Fatal error initialising mod_ssl, exiting.\nAH00016: Configuration Failed\n"
+    },
+    {
+      "case": "apache-trixie-default",
+      "remedy": "apache",
+      "image": "httpd:2.4",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "apache-trixie-pinned",
+      "remedy": "apache",
+      "image": "httpd:2.4",
+      "include": "SSLOpenSSLConfCmd Groups X25519:secp256r1:secp384r1",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "apache-trixie-snippet",
+      "remedy": "apache",
+      "image": "httpd:2.4",
+      "include": "SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "haproxy-ubuntu2404-default",
+      "remedy": "haproxy",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "haproxy-trixie-default",
+      "remedy": "haproxy",
+      "image": "haproxy:lts",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "haproxy-trixie-pinned",
+      "remedy": "haproxy",
+      "image": "haproxy:lts",
+      "include": "ssl-default-bind-curves X25519:P-256",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "haproxy-trixie-snippet",
+      "remedy": "haproxy",
+      "image": "haproxy:lts",
+      "include": "ssl-default-bind-curves X25519MLKEM768:X25519:P-256",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "caddy-2.8-default",
+      "remedy": "caddy",
+      "image": "caddy:2.8-alpine",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "caddy-2.11-default",
+      "remedy": "caddy",
+      "image": "caddy:alpine",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "caddy-2.11-pinned",
+      "remedy": "caddy",
+      "image": "caddy:alpine",
+      "include": "{\n        curves x25519 secp256r1\n    }",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "caddy-2.11-snippet",
+      "remedy": "caddy",
+      "image": "caddy:alpine",
+      "include": "{\n        curves x25519mlkem768 x25519 secp256r1\n    }",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "traefik-3.1-default",
+      "remedy": "go",
+      "image": "traefik:v3.1",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "traefik-3.8-default",
+      "remedy": "go",
+      "image": "traefik:latest",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "traefik-3.8-pinned",
+      "remedy": "go",
+      "image": "traefik:latest",
+      "include": "curvePreferences: [X25519, CurveP256]",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "traefik-3.8-snippet",
+      "remedy": "go",
+      "image": "traefik:latest",
+      "include": "curvePreferences: [X25519MLKEM768, X25519, CurveP256]",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "node-20-default",
+      "remedy": "nodejs",
+      "image": "node:20-alpine",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "node-24-default",
+      "remedy": "nodejs",
+      "image": "node:24-alpine",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "node-24-pinned",
+      "remedy": "nodejs",
+      "image": "node:24-alpine",
+      "include": "ecdhCurve: 'X25519:P-256',",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "node-24-snippet",
+      "remedy": "nodejs",
+      "image": "node:24-alpine",
+      "include": "ecdhCurve: 'X25519MLKEM768:X25519:P-256',",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "java-21-default",
+      "remedy": "java",
+      "image": "eclipse-temurin:21-jdk",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "java-25.0.4-default",
+      "remedy": "java",
+      "image": "eclipse-temurin:25.0.4_7-jdk",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "java-25.0.4-snippet",
+      "remedy": "java",
+      "image": "eclipse-temurin:25.0.4_7-jdk",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "java-25.0.5-default",
+      "remedy": "java",
+      "image": "eclipse-temurin:25.0.5_8-jdk",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "java-27-default",
+      "remedy": "java",
+      "image": "eclipse-temurin:27-jdk",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "java-27-pinned",
+      "remedy": "java",
+      "image": "eclipse-temurin:27-jdk",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519"
+    },
+    {
+      "case": "java-27-snippet",
+      "remedy": "java",
+      "image": "eclipse-temurin:27-jdk",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768"
+    },
+    {
+      "case": "openssh-ubuntu2404-default",
+      "remedy": "openssh",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "pqc_sntrup_only",
+      "got": "pqc_sntrup_only",
+      "pass": true,
+      "banner": "OpenSSH_9.6p1 Ubuntu-3ubuntu13.20",
+      "server_kex_first": "sntrup761x25519-sha512@openssh.com",
+      "server_hostkeys": [
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+        "ecdsa-sha2-nistp256",
+        "ssh-ed25519"
+      ]
+    },
+    {
+      "case": "openssh-ubuntu2404-snippet",
+      "remedy": "openssh",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "configtest_fail",
+      "got": "configtest_fail",
+      "pass": true,
+      "log": "Unsupported KEX algorithm \"mlkem768x25519-sha256\"\ncommand-line line 0: Bad SSH2 KexAlgorithms 'mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org'.\n"
+    },
+    {
+      "case": "openssh-alpine3.21-default",
+      "remedy": "openssh",
+      "image": "alpine:3.21",
+      "include": "",
+      "expect": "pqc_mlkem",
+      "got": "pqc_mlkem",
+      "pass": true,
+      "banner": "OpenSSH_9.9",
+      "server_kex_first": "sntrup761x25519-sha512",
+      "server_hostkeys": [
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+        "ecdsa-sha2-nistp256",
+        "ssh-ed25519"
+      ]
+    },
+    {
+      "case": "openssh-alpine3.21-snippet",
+      "remedy": "openssh",
+      "image": "alpine:3.21",
+      "include": "",
+      "expect": "pqc_mlkem_first",
+      "got": "pqc_mlkem_first",
+      "pass": true,
+      "banner": "OpenSSH_9.9",
+      "server_kex_first": "mlkem768x25519-sha256",
+      "server_hostkeys": [
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+        "ecdsa-sha2-nistp256",
+        "ssh-ed25519"
+      ]
+    },
+    {
+      "case": "openssh-alpine3.24-default",
+      "remedy": "openssh",
+      "image": "alpine:3.24",
+      "include": "",
+      "expect": "pqc_mlkem_first",
+      "got": "pqc_mlkem_first",
+      "pass": true,
+      "banner": "OpenSSH_10.3",
+      "server_kex_first": "mlkem768x25519-sha256",
+      "server_hostkeys": [
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+        "ecdsa-sha2-nistp256",
+        "ssh-ed25519"
+      ]
+    },
+    {
+      "case": "cnsa2-nginx-alpine-default",
+      "remedy": "nginx-cnsa2",
+      "image": "nginx:alpine",
+      "include": "",
+      "expect": "cnsa2_kex_no",
+      "got": "cnsa2_kex_no",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+    },
+    {
+      "case": "cnsa2-nginx-alpine-snippet",
+      "remedy": "nginx-cnsa2",
+      "image": "nginx:alpine",
+      "include": "ssl_ecdh_curve SecP384r1MLKEM1024:X25519MLKEM768:X25519:prime256v1:secp384r1;",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SecP384r1MLKEM1024"
+    },
+    {
+      "case": "cnsa2-apache-trixie-default",
+      "remedy": "apache-cnsa2",
+      "image": "httpd:2.4",
+      "include": "",
+      "expect": "cnsa2_kex_no",
+      "got": "cnsa2_kex_no",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+    },
+    {
+      "case": "cnsa2-apache-trixie-snippet",
+      "remedy": "apache-cnsa2",
+      "image": "httpd:2.4",
+      "include": "SSLOpenSSLConfCmd Groups SecP384r1MLKEM1024:X25519MLKEM768:X25519:secp256r1:secp384r1",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SecP384r1MLKEM1024"
+    },
+    {
+      "case": "cnsa2-haproxy-trixie-default",
+      "remedy": "haproxy-cnsa2",
+      "image": "haproxy:lts",
+      "include": "",
+      "expect": "cnsa2_kex_no",
+      "got": "cnsa2_kex_no",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+    },
+    {
+      "case": "cnsa2-haproxy-trixie-snippet",
+      "remedy": "haproxy-cnsa2",
+      "image": "haproxy:lts",
+      "include": "ssl-default-bind-curves SecP384r1MLKEM1024:X25519MLKEM768:X25519:P-256",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SecP384r1MLKEM1024"
+    },
+    {
+      "case": "cnsa2-caddy-2.11-default",
+      "remedy": "caddy-cnsa2",
+      "image": "caddy:alpine",
+      "include": "",
+      "expect": "cnsa2_kex_no",
+      "got": "cnsa2_kex_no",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+    },
+    {
+      "case": "cnsa2-caddy-2.11-snippet",
+      "remedy": "caddy-cnsa2",
+      "image": "caddy:alpine",
+      "include": "{\n        curves secp384r1mlkem1024 x25519mlkem768 x25519 secp256r1\n    }",
+      "expect": "configtest_fail",
+      "got": "configtest_fail",
+      "pass": true,
+      "log": "ts\":1796268391.4273124,\"msg\":\"maxprocs: Leaving GOMAXPROCS=20: CPU quota undefined\"}\n{\"level\":\"info\",\"ts\":1796268391.4273248,\"msg\":\"GOMEMLIMIT is updated\",\"GOMEMLIMIT\":117534560256,\"previous\":9223372036854775807}\n{\"level\":\"info\",\"ts\":1796268391.4273264,\"msg\":\"using config from file\",\"file\":\"/lab/Caddyfile\"}\n{\"level\":\"info\",\"ts\":1796268391.4273274,\"msg\":\"maxprocs: No GOMAXPROCS change to reset\"}\n{\"level\":\"error\",\"ts\":1796268391.4273283,\"msg\":\"adapting config using caddyfile: parsing caddyfile tokens for 'tls': Wrong curve name or curve not supported: 'secp384r1mlkem1024', at /lab/Caddyfile:7\"}\n"
+    },
+    {
+      "case": "cnsa2-traefik-3.8-default",
+      "remedy": "go-cnsa2",
+      "image": "traefik:latest",
+      "include": "",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SecP384r1MLKEM1024"
+    },
+    {
+      "case": "cnsa2-traefik-3.8-pinned",
+      "remedy": "go-cnsa2",
+      "image": "traefik:latest",
+      "include": "curvePreferences: [X25519, CurveP256]",
+      "expect": "cnsa2_kex_no",
+      "got": "cnsa2_kex_no",
+      "pass": true,
+      "default_group": "X25519",
+      "cnsa2_group": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+    },
+    {
+      "case": "cnsa2-traefik-3.8-snippet",
+      "remedy": "go-cnsa2",
+      "image": "traefik:latest",
+      "include": "curvePreferences: [SecP384r1MLKEM1024, X25519MLKEM768, X25519, CurveP256]",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SecP384r1MLKEM1024"
+    },
+    {
+      "case": "cnsa2-node-24-default",
+      "remedy": "nodejs-cnsa2",
+      "image": "node:24-alpine",
+      "include": "",
+      "expect": "cnsa2_kex_no",
+      "got": "cnsa2_kex_no",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+    },
+    {
+      "case": "cnsa2-node-24-snippet",
+      "remedy": "nodejs-cnsa2",
+      "image": "node:24-alpine",
+      "include": "ecdhCurve: 'SecP384r1MLKEM1024:X25519MLKEM768:X25519:P-256',",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SecP384r1MLKEM1024"
+    },
+    {
+      "case": "cnsa2-java-27-default",
+      "remedy": "java-cnsa2",
+      "image": "eclipse-temurin:27-jdk",
+      "include": "",
+      "expect": "cnsa2_kex_no",
+      "got": "cnsa2_kex_no",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SSL routines:ssl3_read_bytes:ssl/tls alert unexpected message:ssl/record/rec_layer_s3.c:918:SSL aler"
+    },
+    {
+      "case": "cnsa2-java-27-snippet",
+      "remedy": "java-cnsa2",
+      "image": "eclipse-temurin:27-jdk",
+      "include": "",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "cnsa2_group": "SecP384r1MLKEM1024"
+    },
+    {
+      "case": "dhe-nginx-alpine-default",
+      "remedy": "-",
+      "image": "nginx:alpine",
+      "include": "",
+      "expect": "dhe_rejected",
+      "got": "dhe_rejected",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "tls12_dhe": null
+    },
+    {
+      "case": "dhe-nginx-alpine-enabled",
+      "remedy": "-",
+      "image": "nginx:alpine",
+      "include": "ssl_certificate /certs/rsa.crt; ssl_certificate_key /certs/rsa.key; ssl_dhparam /certs/dh2048.pem; ssl_ciphers DHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256;",
+      "expect": "dhe_accepted",
+      "got": "dhe_accepted",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "tls12_dhe": "DH-2048"
+    },
+    {
+      "case": "hostkey-alpine3.24-default",
+      "remedy": "openssh-mldsa-hostkey",
+      "image": "alpine:3.24",
+      "include": "",
+      "expect": "hostkey_flagged",
+      "got": "hostkey_flagged",
+      "pass": true,
+      "banner": "OpenSSH_10.3",
+      "server_kex_first": "mlkem768x25519-sha256",
+      "server_hostkeys": [
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+        "ecdsa-sha2-nistp256",
+        "ssh-ed25519"
+      ]
+    },
+    {
+      "case": "hostkey-edge-default",
+      "remedy": "openssh-mldsa-hostkey",
+      "image": "alpine:edge",
+      "include": "",
+      "expect": "hostkey_pqc",
+      "got": "hostkey_pqc",
+      "pass": true,
+      "banner": "OpenSSH_10.6",
+      "server_kex_first": "mlkem768x25519-sha256",
+      "server_hostkeys": [
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+        "ecdsa-sha2-nistp256",
+        "ssh-ed25519",
+        "ssh-mldsa44-ed25519"
+      ]
+    },
+    {
+      "case": "hostkey-edge-pinned",
+      "remedy": "openssh-mldsa-hostkey",
+      "image": "alpine:edge",
+      "include": "",
+      "expect": "hostkey_flagged",
+      "got": "hostkey_flagged",
+      "pass": true,
+      "banner": "OpenSSH_10.6",
+      "server_kex_first": "mlkem768x25519-sha256",
+      "server_hostkeys": [
+        "ssh-ed25519",
+        "ecdsa-sha2-nistp256",
+        "rsa-sha2-512",
+        "rsa-sha2-256"
+      ]
+    },
+    {
+      "case": "hostkey-edge-snippet",
+      "remedy": "openssh-mldsa-hostkey",
+      "image": "alpine:edge",
+      "include": "",
+      "expect": "hostkey_pqc",
+      "got": "hostkey_pqc",
+      "pass": true,
+      "banner": "OpenSSH_10.6",
+      "server_kex_first": "mlkem768x25519-sha256",
+      "server_hostkeys": [
+        "ssh-mldsa44-ed25519",
+        "ssh-ed25519",
+        "ecdsa-sha2-nistp256",
+        "rsa-sha2-512",
+        "rsa-sha2-256"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+id = "haproxy-cnsa2"
+name = "HAProxy：CNSA 2.0（ML-KEM-1024）"
+detect = ["haproxy"]
+protocol = "tls-cnsa2"
+verified = true
+verified_on = "2026-12-03 lab：haproxy:lts 3.4.8（OpenSSL 3.5.7）預設不接受 ML-KEM-1024；套用片段後協商 SecP384r1MLKEM1024"
+summary = "HAProxy 把 curves 清單交給 OpenSSL，預設不含 ML-KEM-1024，需要明確加入。"
+requires = "HAProxy 連結 OpenSSL 3.5 以上（或支援 ML-KEM-1024 的 AWS-LC）"
+steps = [
+  "在 global 區塊（或個別 bind 的 curves 參數）把 SecP384r1MLKEM1024 放第一位。",
+  "`haproxy -c -f` 檢查後 reload，用 `pqc-doctor scan <host> --profile cnsa2` 重測。",
+]
+snippet = '''
+global
+    ssl-default-bind-curves SecP384r1MLKEM1024:X25519MLKEM768:X25519:P-256
+'''
+pitfalls = ["CNSA 2.0 另外要求 ML-DSA-87 憑證，公開 CA 目前無法提供。"]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://docs.haproxy.org/3.4/configuration.html#ssl-default-bind-curves"]

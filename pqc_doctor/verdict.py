@@ -2,19 +2,44 @@
 
 措辭規則參考 ExtraHop agent-skills extrahop-pqc-tls-readiness（MIT）：
 主動握手可以說「支援／不支援」；被動資料只說「有觀察到／沒觀察到」。
+
+憑證與主機金鑰依 NSA 2026-12-02 公告的盤點清單分類（見 cnsa.py）。分類只表示
+「是否為 CNSA 核准的演算法」，訊息一律不寫「已被攻破」。
 """
+
+import re
+
+from . import cnsa
 
 KEX_LABEL = {
     "pqc_default": "預設協商 ML-KEM",
     "pqc_not_preferred": "支援 ML-KEM，但用戶端同時提供傳統群組時伺服器選傳統",
+    "pqc_supported": "支援 ML-KEM（預設模式握手失敗，無法判斷偏好）",
     "draft_kyber": "只協商到已淘汰的 Kyber 草案群組",
     "no_pqc": "不支援 ML-KEM 混合群組",
     "unreachable": "無法完成握手",
 }
 
+CNSA2_LABEL = {
+    "compliant": "符合（ML-KEM-1024、AES-256、ML-DSA-87）",
+    "kex_ready": "金鑰交換與加密套件符合，憑證仍為 CNSA 1.0 過渡演算法",
+    "not_ready": "不符合",
+}
+
+NSA_NOTE = "NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。"
+
 
 def _f(level, code, msg):
     return {"level": level, "code": code, "msg": msg}
+
+
+def _cn(subject):
+    m = re.search(r"CN\s*=\s*([^,/]+)", subject or "")
+    return m.group(1).strip() if m else (subject or "?")
+
+
+def _cert_class(c):
+    return cnsa.cert_key(c.get("key_alg"), c.get("key_bits"), c.get("curve"))
 
 
 def tls(r, fp=None):
@@ -37,7 +62,8 @@ def tls(r, fp=None):
     if d.get("ok") and d.get("group_class") == "mlkem":
         kex = "pqc_default"
     elif p.get("ok") and p.get("group_class") == "mlkem":
-        kex = "pqc_not_preferred"
+        # 只有預設模式確實協商到傳統群組，才能說伺服器偏好傳統；預設模式失敗多半是暫時性錯誤
+        kex = "pqc_not_preferred" if d.get("ok") else "pqc_supported"
     elif (d.get("group_class") == "draft") or (p.get("group_class") == "draft"):
         kex = "draft_kyber"
     else:
@@ -46,9 +72,11 @@ def tls(r, fp=None):
     if floor == "tls12":
         findings.append(_f("high", "tls12_floor", "伺服器只協商 TLS 1.2。TLS 1.2 無法承載混合 ML-KEM 群組，必須先升級到 TLS 1.3。"))
     if kex == "no_pqc" and floor == "tls13":
-        findings.append(_f("high", "no_mlkem", "TLS 1.3 已啟用但不接受 X25519MLKEM768。通常是 TLS 函式庫太舊（OpenSSL 3.5 以前、Go 1.24 以前）或群組清單被明確寫死。"))
+        findings.append(_f("high", "no_mlkem", "TLS 1.3 已啟用但不接受 X25519MLKEM768。通常是 TLS 函式庫太舊（OpenSSL 3.5 以前、Go 1.24 以前）或群組清單被明確寫死。混合金鑰交換的群組定義見 RFC 10024。"))
     if kex == "pqc_not_preferred":
         findings.append(_f("medium", "not_preferred", "只提供 ML-KEM 時可以握手，但用戶端同時提供傳統群組時伺服器選了傳統群組。檢查伺服器端群組優先順序設定。"))
+    if kex == "pqc_supported":
+        findings.append(_f("info", "default_failed", f"預設模式握手失敗（{d.get('error')}），但只提供 ML-KEM 時可以握手。多半是暫時性錯誤，請重測確認伺服器偏好。"))
     if kex == "draft_kyber":
         findings.append(_f("medium", "draft_kyber", "協商到 Kyber 草案群組（0x6399），不是 FIPS 203 ML-KEM，用戶端陸續移除支援。"))
 
@@ -67,29 +95,99 @@ def tls(r, fp=None):
     if floor == "tls12":
         hrr = "n/a"
 
+    non_cnsa = []
+    g = d.get("group") if d.get("ok") else base.get("group")
+    gcls, greason = cnsa.tls_group(g)
+    if gcls == cnsa.FLAGGED:
+        non_cnsa.append(f"金鑰交換 {g}（{greason}）")
+
+    # 憑證軸：葉憑證與伺服器送出的中繼憑證
     cert = r.get("cert") or {}
+    leaf = None
     if cert:
-        desc = cert.get("key_alg") or "?"
-        if cert.get("curve"):
-            desc += f" {cert['curve']}"
-        elif cert.get("key_bits"):
-            desc += f" {cert['key_bits']}"
-        if not cert.get("pqc_signature"):
-            findings.append(_f("info", "classical_cert", f"憑證是 {desc}。簽章軸（ML-DSA）公開 CA 與瀏覽器生態仍在起步，建議與金鑰交換分開規劃。"))
+        cls, desc, reason = _cert_class(cert)
+        leaf = {"desc": desc, "class": cls, "reason": reason}
+        cdn = "這是 CDN 邊緣的憑證，金鑰類型由 CDN 決定。" if (fp or {}).get("behind_cdn") else ""
+        if cls == cnsa.FLAGGED:
+            non_cnsa.append(f"憑證 {desc}（{reason}）")
+            findings.append(_f("medium", "cert_non_cnsa",
+                               f"憑證公鑰是 {desc}，屬 CNSA 1.0 與 2.0 都未核准的演算法（{reason}）。{NSA_NOTE}"
+                               f"公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。{cdn}"))
+        elif cls == cnsa.TRANSITIONAL:
+            findings.append(_f("info", "cert_transitional", f"憑證公鑰是 {desc}，屬 CNSA 1.0 允許的過渡選項，長期仍需改用 ML-DSA。{cdn}"))
         if cert.get("key_alg") == "RSA" and (cert.get("key_bits") or 0) < 2048:
             findings.append(_f("high", "weak_rsa", f"RSA 金鑰只有 {cert.get('key_bits')} bit。"))
+
+    chain = []
+    for ci in r.get("chain") or []:
+        cls, desc, reason = _cert_class(ci)
+        chain.append({"cn": _cn(ci.get("subject")), "desc": desc, "class": cls, "reason": reason})
+    flagged_chain = [x for x in chain if x["class"] == cnsa.FLAGGED]
+    if flagged_chain:
+        non_cnsa += [f"上層憑證 {x['cn']} {x['desc']}（{x['reason']}）" for x in flagged_chain]
+        findings.append(_f("info", "chain_non_cnsa",
+                           "伺服器送出的上層憑證（中繼或根）含非 CNSA 金鑰：" + "、".join(f"{x['cn']}（{x['desc']}）" for x in flagged_chain)
+                           + "。公開 CA 的憑證鏈由 CA 決定；私有 PKI 應以 RSA 3072 或 P-384 以上重新簽發。"))
+
+    # TLS 1.2 有限體 DHE
+    dhe = None
+    dm = m.get("tls12_dhe") or {}
+    if dm.get("ok"):
+        dhe = dm.get("group") or "DH"
+        bits = cnsa.dh_bits(dhe)
+        if bits and bits < 2048:
+            findings.append(_f("high", "legacy_dhe_weak", f"TLS 1.2 仍接受 {bits} 位元的有限體 DHE。請從加密套件清單移除 DHE。"))
+            non_cnsa.append(f"TLS 1.2 DHE {bits} 位元（已淘汰的 Diffie-Hellman 群組）")
+        elif not bits or bits < 3072:
+            findings.append(_f("medium", "legacy_dhe", f"TLS 1.2 仍接受有限體 DHE（{dhe}），屬 NSA 公告舉例的已淘汰 Diffie-Hellman 群組。用戶端很少需要，建議從加密套件清單移除。"))
+            non_cnsa.append(f"TLS 1.2 DHE {dhe}（已淘汰的 Diffie-Hellman 群組）")
 
     if fp and fp.get("behind_cdn"):
         findings.append(_f("info", "behind_cdn", "回應來自 CDN 邊緣（Cloudflare）。結果代表訪客到邊緣這一段，CDN 回源到原站的連線需要另外檢查原站。"))
 
-    return {"kex": kex, "kex_label": KEX_LABEL[kex], "protocol_floor": floor, "hrr": hrr,
-            "negotiated_default": d.get("group"), "cert": cert or None, "findings": findings}
+    pqc_groups = sorted({x.get("group") for x in m.values() if x.get("ok") and x.get("group_class") == "mlkem"})
+    v = {"kex": kex, "kex_label": KEX_LABEL[kex], "protocol_floor": floor, "hrr": hrr,
+         "negotiated_default": d.get("group"), "cert": cert or None, "findings": findings}
+
+    if r.get("profile") == "cnsa2":
+        v["cnsa2"] = _cnsa2_tls(m, cert, findings)
+
+    v["inventory"] = {
+        "protocol": proto, "kex_negotiated": g, "pqc_groups_accepted": pqc_groups,
+        "handshake_sig": d.get("peer_sig"), "leaf": leaf, "chain": chain, "tls12_dhe": dhe,
+        "non_cnsa": non_cnsa, "cnsa2": (v.get("cnsa2") or {}).get("status"),
+    }
+    return v
 
 
-def ssh(r, fp=None):
+def _cnsa2_tls(m, cert, findings):
+    k, ci = m.get("cnsa2_kex") or {}, m.get("cnsa2_cipher") or {}
+    kex_ok = bool(k.get("ok") and k.get("group") in cnsa.CNSA2_TLS_GROUP_SET)
+    cipher_ok = bool(ci.get("ok") and ci.get("protocol") == "TLSv1.3")
+    cls, desc, _ = _cert_class(cert) if cert else (None, "?", "")
+    level = cnsa.mldsa_level(cert.get("key_alg")) if cert else None
+    cert_state = "cnsa2" if level == 87 else ("cnsa1" if cls == cnsa.TRANSITIONAL else "no")
+
+    if not kex_ok:
+        findings.append(_f("high", "cnsa2_kex", "CNSA 2.0 要求 ML-KEM-1024：只提供 SecP384r1MLKEM1024 與 MLKEM1024 時無法握手。"
+                           "OpenSSL 3.5 的預設群組不含這兩個，需要明確設定。"))
+    if not cipher_ok:
+        findings.append(_f("medium", "cnsa2_cipher", "CNSA 2.0 要求 AES-256：只提供 TLS 1.3 的 TLS_AES_256_GCM_SHA384 時無法握手。"))
+    if cert_state == "cnsa1":
+        findings.append(_f("info", "cnsa2_cert_cnsa1", f"憑證 {desc} 屬 CNSA 1.0 過渡演算法；CNSA 2.0 要求 ML-DSA-87。"))
+    elif cert_state == "no" and level:
+        findings.append(_f("medium", "cnsa2_cert", f"憑證 {desc} 是 ML-DSA，但 CNSA 2.0 要求 ML-DSA-87。"))
+
+    status = "compliant" if (kex_ok and cipher_ok and cert_state == "cnsa2") else (
+        "kex_ready" if (kex_ok and cipher_ok and cert_state == "cnsa1") else "not_ready")
+    return {"status": status, "label": CNSA2_LABEL[status], "kex": kex_ok, "kex_group": k.get("group"),
+            "aes256": cipher_ok, "cert": cert_state}
+
+
+def ssh(r, fp=None, profile=None):
     if not r.get("ok"):
         return {"kex": "unreachable", "findings": [_f("info", "unreachable", f"無法取得 KEXINIT：{r.get('error')}")]}
-    findings = []
+    findings, non_cnsa = [], []
     if r["server_mlkem"]:
         kex = "pqc_mlkem"
         default_hint = (r.get("server_kex") or [None])[0]
@@ -101,4 +199,38 @@ def ssh(r, fp=None):
     else:
         kex = "no_pqc"
         findings.append(_f("high", "ssh_no_pqc", "伺服器沒有提供任何後量子金鑰交換演算法。"))
-    return {"kex": kex, "negotiated": r.get("negotiated_kex"), "findings": findings}
+        non_cnsa.append(f"金鑰交換 {r.get('negotiated_kex') or '?'}（無後量子演算法）")
+
+    # 主機金鑰軸
+    hk = [(a, *cnsa.ssh_hostkey(a)) for a in r.get("server_hostkeys") or []]
+    pqc_hk = [a for a, cls, _ in hk if cls == cnsa.PQC]
+    flagged = [(a, why) for a, cls, why in hk if cls == cnsa.FLAGGED]
+    non_cnsa += [f"主機金鑰 {a}（{why}）" for a, why in flagged]
+    if pqc_hk:
+        hostkey = "pqc"
+        findings.append(_f("info", "ssh_hostkey_pqc", f"伺服器提供後量子主機金鑰 {', '.join(pqc_hk)}；用戶端需 OpenSSH 10.6 以上才會使用。"))
+    elif flagged:
+        hostkey = "flagged"
+        findings.append(_f("medium", "ssh_hostkey_non_cnsa",
+                           f"伺服器的主機金鑰演算法含 CNSA 1.0 與 2.0 都未核准的項目：{', '.join(f'{a}（{w}）' for a, w in flagged)}。{NSA_NOTE}"
+                           "OpenSSH 10.6 已支援 ssh-mldsa44-ed25519 主機金鑰（ML-DSA-44 與 Ed25519 混合），可以先加入、保留舊金鑰相容舊用戶端。"))
+    elif hk:
+        hostkey = "transitional"
+    else:
+        hostkey = None
+
+    v = {"kex": kex, "negotiated": r.get("negotiated_kex"), "hostkey": hostkey, "findings": findings}
+    if profile == "cnsa2":
+        kex_ok = bool(set(r.get("server_kex") or []) & cnsa.CNSA2_SSH_KEX)
+        if not kex_ok:
+            findings.append(_f("high", "cnsa2_ssh_kex", "CNSA 2.0 要求 ML-KEM-1024（mlkem1024nistp384-sha384），伺服器沒有提供。OpenSSH 10.6 也還沒有這個演算法。"))
+        mldsa87 = any("mldsa87" in a for a in pqc_hk)
+        if pqc_hk and not mldsa87:
+            findings.append(_f("medium", "cnsa2_ssh_hostkey", f"{', '.join(pqc_hk)} 是 ML-DSA-44；CNSA 2.0 要求 ML-DSA-87。"))
+        status = "compliant" if (kex_ok and mldsa87) else "not_ready"
+        v["cnsa2"] = {"status": status, "label": CNSA2_LABEL[status], "kex": kex_ok, "hostkey_mldsa87": mldsa87}
+    v["inventory"] = {"kex_negotiated": r.get("negotiated_kex"),
+                      "pqc_kex_offered": r["server_mlkem"] + r["server_sntrup"],
+                      "hostkeys": r.get("server_hostkeys") or [], "non_cnsa": non_cnsa,
+                      "cnsa2": (v.get("cnsa2") or {}).get("status")}
+    return v

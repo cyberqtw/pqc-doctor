@@ -26,7 +26,8 @@ def _load_targets(path, default_port):
 def _emit(env, args):
     wrote = False
     for attr, fn in (("json", lambda e: json.dumps(e, ensure_ascii=False, indent=2)), ("md", report.markdown),
-                     ("html", report.html_report), ("csv", report.to_csv)):
+                     ("html", report.html_report), ("csv", report.to_csv),
+                     ("inventory", report.to_inventory_csv)):
         path = getattr(args, attr, None)
         if path:
             data = fn(env)
@@ -50,7 +51,8 @@ def cmd_scan(args):
         jobs += _load_targets(args.file, 443)
     if not jobs:
         sys.exit("沒有目標")
-    env = scan.envelope(scan.run([(scan.tls_one, dict(**j, include_unverified=args.include_unverified, timeout=args.timeout)) for j in jobs], args.workers))
+    env = scan.envelope(scan.run([(scan.tls_one, dict(**j, include_unverified=args.include_unverified, timeout=args.timeout,
+                                                      profile=args.profile)) for j in jobs], args.workers))
     _emit(env, args)
 
 
@@ -61,7 +63,8 @@ def cmd_ssh(args):
         jobs.append(dict(label=None, host=h, port=p))
     if args.file:
         jobs += [dict(label=j["label"], host=j["host"], port=j["port"]) for j in _load_targets(args.file, 22)]
-    env = scan.envelope(scan.run([(scan.ssh_one, dict(**j, include_unverified=args.include_unverified)) for j in jobs], args.workers))
+    env = scan.envelope(scan.run([(scan.ssh_one, dict(**j, include_unverified=args.include_unverified, profile=args.profile))
+                                  for j in jobs], args.workers))
     _emit(env, args)
 
 
@@ -98,11 +101,13 @@ def main(argv=None):
 
     def outputs(p):
         p.add_argument("--json"); p.add_argument("--md"); p.add_argument("--html"); p.add_argument("--csv")
+        p.add_argument("--inventory", help="輸出 NSA 盤點格式的 CSV（金鑰交換、簽章、憑證鏈、非 CNSA 項目）")
+        p.add_argument("--profile", choices=scan.PROFILES, help="額外檢查：cnsa2＝CNSA 2.0（ML-KEM-1024、AES-256、ML-DSA-87）")
         p.add_argument("--include-unverified", action="store_true", help="顯示尚未經 lab 驗證的修補建議")
         p.add_argument("--workers", type=int, default=6)
         p.add_argument("-f", "--file", help="目標清單檔")
 
-    p = sub.add_parser("scan", help="TLS 主動握手（四種模式）")
+    p = sub.add_parser("scan", help="TLS 主動握手（預設五種模式，--profile cnsa2 再加兩種）")
     p.add_argument("targets", nargs="*")
     p.add_argument("--sni", help="指定 SNI（掃 IP 或原站時使用）")
     p.add_argument("--timeout", type=int, default=12)

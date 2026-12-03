@@ -1,0 +1,19 @@
+id = "apache-cnsa2"
+name = "Apache httpd：CNSA 2.0（ML-KEM-1024）"
+detect = ["apache"]
+protocol = "tls-cnsa2"
+verified = true
+verified_on = "2026-12-03 lab：httpd:2.4（Debian 13，OpenSSL 3.5.7）預設不接受 ML-KEM-1024；套用片段後協商 SecP384r1MLKEM1024"
+summary = "mod_ssl 沿用 OpenSSL 預設群組，不含 ML-KEM-1024。需要用 SSLOpenSSLConfCmd Groups 明確加入。"
+requires = "Apache 連結 OpenSSL 3.5 以上"
+steps = [
+  "在 VirtualHost 或全域加入下列設定，SecP384r1MLKEM1024 放第一位。",
+  "Ubuntu 24.04 等 OpenSSL 3.0 系統不能套用：configtest 會通過但 Apache 啟動失敗。",
+  "重新啟動後用 `pqc-doctor scan <host> --profile cnsa2` 重測。",
+]
+snippet = '''
+SSLOpenSSLConfCmd Groups SecP384r1MLKEM1024:X25519MLKEM768:X25519:secp256r1:secp384r1
+'''
+pitfalls = ["CNSA 2.0 另外要求 ML-DSA-87 憑證，公開 CA 目前無法提供。"]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslopensslconfcmd"]

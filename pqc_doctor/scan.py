@@ -5,7 +5,7 @@ import datetime as dt
 
 from . import fingerprint, probe_ssh, probe_tls, remedies, verdict
 
-SCHEMA = "pqc-doctor/1"
+SCHEMA = "pqc-doctor/2"
 
 
 def parse_target(s, default_port):
@@ -26,19 +26,22 @@ def parse_target(s, default_port):
     return host, port
 
 
-def tls_one(host, port=443, sni=None, label=None, include_unverified=False, timeout=12):
+PROFILES = ("cnsa2",)
+
+
+def tls_one(host, port=443, sni=None, label=None, include_unverified=False, timeout=12, profile=None):
     sni = sni if sni is not None else (None if _is_ip(host) else host)
-    r = probe_tls.probe(host, port, sni, label, timeout=timeout)
+    r = probe_tls.probe(host, port, sni, label, timeout=timeout, profile=profile)
     fp = fingerprint.http(host, port, sni, r.get("cert"))
     v = verdict.tls(r, fp)
     rec = remedies.recommend_tls(v, fp, include_unverified)
     return {"type": "tls", **r, "fingerprint": fp, "verdict": v, **rec}
 
 
-def ssh_one(host, port=22, label=None, include_unverified=False, timeout=10):
+def ssh_one(host, port=22, label=None, include_unverified=False, timeout=10, profile=None):
     r = probe_ssh.probe(host, port, label, timeout)
     fp = fingerprint.from_ssh_banner(r.get("banner"))
-    v = verdict.ssh(r, fp)
+    v = verdict.ssh(r, fp, profile)
     rec = remedies.recommend_ssh(v, fp, include_unverified)
     return {"type": "ssh", **r, "fingerprint": fp, "verdict": v, **rec}
 

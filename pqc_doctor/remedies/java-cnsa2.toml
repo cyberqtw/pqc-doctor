@@ -1,0 +1,18 @@
+id = "java-cnsa2"
+name = "Java（JSSE）：CNSA 2.0（ML-KEM-1024）"
+detect = ["java", "tomcat", "jetty"]
+protocol = "tls-cnsa2"
+verified = true
+verified_on = "2026-12-03 lab：Temurin 27.0.1 預設不接受 ML-KEM-1024；-Djdk.tls.namedGroups 套用片段後協商 SecP384r1MLKEM1024"
+summary = "JDK 27 支援 SecP384r1MLKEM1024，但預設群組清單不含，需要用 jdk.tls.namedGroups 明確加入。"
+requires = "JDK 27（JDK 25.0.5 以上的回移版本未針對 ML-KEM-1024 實測）"
+steps = [
+  "在 JVM 啟動參數加入 jdk.tls.namedGroups，SecP384r1MLKEM1024 放第一位。Tomcat 寫在 CATALINA_OPTS 或 setenv.sh。",
+  "重新啟動後用 `pqc-doctor scan <host> --profile cnsa2` 重測。",
+]
+snippet = '''
+-Djdk.tls.namedGroups=SecP384r1MLKEM1024,X25519MLKEM768,x25519,secp256r1,secp384r1
+'''
+pitfalls = ["JDK 25.0.4 以前遇到不認得的群組名稱會靜默忽略，不會報錯，一定要用掃描確認。"]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://docs.oracle.com/en/java/javase/25/security/java-secure-socket-extension-jsse-reference-guide.html"]

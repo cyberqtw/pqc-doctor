@@ -17,20 +17,26 @@ INSTRUCTIONS = (
     "HRR 欄位只描述伺服器在用戶端只預送 X25519 時是否要求改送 ML-KEM，影響的是被動盤點的判讀，與協定降級無關。"
     "finding 的 high／medium 是對伺服器管理者的修補優先度，掃描第三方服務時改說「該服務尚未支援」。"
     "withheld 列出的是尚未經 lab 驗證的修補條目，不要當成建議。"
+    "verdict.inventory 是 NSA 2026-12 公告要求的盤點欄位；non_cnsa 只表示 CNSA 1.0 與 2.0 都未核准，"
+    "不要說成「已被攻破」。P-256、X25519、Ed25519 是否已被攻破沒有公開證據，只是部分專家的推論。"
+    "混合群組 X25519MLKEM768 的安全性取決於 ML-KEM，仍是建議的金鑰交換；CNSA 2.0 另外要求 ML-KEM-1024，只在 profile=cnsa2 時檢查。"
 )
+PROFILE_PROP = {"type": "string", "enum": ["cnsa2"], "description": "額外檢查設定檔：cnsa2＝CNSA 2.0（給國家安全系統或其供應鏈）"}
 
 TOOLS = [
     {"name": "scan_tls",
-     "description": "對 TLS 服務做四種模式的匿名握手（預設、只給 ML-KEM、只給傳統群組、HRR 測試），判定金鑰交換、協定底線與憑證三軸，並依偵測到的伺服器軟體附上經 lab 驗證的修補建議。" + AUTH_NOTE,
+     "description": "對 TLS 服務做匿名握手（預設、只給 ML-KEM、只給傳統群組、HRR 測試、TLS 1.2 DHE），判定金鑰交換、協定底線與憑證三軸，產出 NSA 盤點欄位，並依偵測到的伺服器軟體附上經 lab 驗證的修補建議。" + AUTH_NOTE,
      "inputSchema": {"type": "object", "properties": {
          "targets": {"type": "array", "items": {"type": "string"}, "description": "host、host:port 或 https://host:port"},
          "sni": {"type": "string", "description": "掃 IP 或 CDN 後方原站時指定的 SNI"},
-         "include_unverified": {"type": "boolean", "default": False}},
+         "include_unverified": {"type": "boolean", "default": False},
+         "profile": PROFILE_PROP},
          "required": ["targets"]}},
     {"name": "scan_ssh",
-     "description": "讀取 SSH 伺服器 KEXINIT 提供的金鑰交換演算法清單，判定是否支援 mlkem768x25519-sha256（FIPS 203）或僅 sntrup761。不嘗試登入。" + AUTH_NOTE,
+     "description": "讀取 SSH 伺服器 KEXINIT 提供的金鑰交換與主機金鑰演算法清單，判定是否支援 mlkem768x25519-sha256（FIPS 203）或僅 sntrup761，以及是否提供 ML-DSA 主機金鑰。不嘗試登入。" + AUTH_NOTE,
      "inputSchema": {"type": "object", "properties": {
-         "targets": {"type": "array", "items": {"type": "string"}, "description": "host 或 host:port（預設 22）"}},
+         "targets": {"type": "array", "items": {"type": "string"}, "description": "host 或 host:port（預設 22）"},
+         "profile": PROFILE_PROP},
          "required": ["targets"]}},
     {"name": "recommend_fix",
      "description": "查詢特定軟體的 PQC 修補步驟、設定片段、陷阱與驗證方式。software 可用 list_remedies 取得。",
@@ -53,20 +59,28 @@ def _text(s, structured=None, is_error=False):
     return r
 
 
+def _profile(args):
+    p = args.get("profile")
+    if p and p not in scan.PROFILES:
+        raise ValueError(f"profile 只能是 {', '.join(scan.PROFILES)}")
+    return p or None
+
+
 def call(name, args):
     if name == "scan_tls":
         probe_tls.require_openssl()
         jobs = []
         for t in args.get("targets", [])[:20]:
             h, p = scan.parse_target(t, 443)
-            jobs.append((scan.tls_one, dict(host=h, port=p, sni=args.get("sni"), include_unverified=bool(args.get("include_unverified")))))
+            jobs.append((scan.tls_one, dict(host=h, port=p, sni=args.get("sni"), include_unverified=bool(args.get("include_unverified")),
+                                            profile=_profile(args))))
         env = scan.envelope(scan.run(jobs))
         return _text(report.markdown(env), env)
     if name == "scan_ssh":
         jobs = []
         for t in args.get("targets", [])[:20]:
             h, p = scan.parse_target(t, 22)
-            jobs.append((scan.ssh_one, dict(host=h, port=p)))
+            jobs.append((scan.ssh_one, dict(host=h, port=p, profile=_profile(args))))
         env = scan.envelope(scan.run(jobs))
         return _text(report.markdown(env), env)
     if name == "recommend_fix":

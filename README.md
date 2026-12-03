@@ -1,17 +1,20 @@
 # pqc-doctor
 
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
+也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.1.0。授權 Apache-2.0。
+狀態：v0.2.0。授權 Apache-2.0。
 
 ## 功能
 
 | 功能 | 說明 |
 |---|---|
-| `scan` | TLS 四種模式握手：預設、只給 ML-KEM、只給傳統群組、HRR 測試（`X25519MLKEM768:*X25519`）。判定金鑰交換、協定底線、憑證三軸 |
-| `ssh` | 讀取伺服器 KEXINIT 演算法清單，判定 mlkem768x25519（FIPS 203）、sntrup761（非 NIST）或無 PQC。不登入 |
+| `scan` | TLS 五種模式握手：預設、只給 ML-KEM、只給傳統群組、HRR 測試（`X25519MLKEM768:*X25519`）、TLS 1.2 有限體 DHE。判定金鑰交換、協定底線、憑證三軸，憑證鏈逐張分類 |
+| `ssh` | 讀取伺服器 KEXINIT 的金鑰交換與主機金鑰清單，判定 mlkem768x25519（FIPS 203）、sntrup761（非 NIST）或無 PQC，以及是否提供 ML-DSA 主機金鑰。不登入 |
+| `--inventory` | NSA 盤點格式 CSV：協商群組、交握簽章、葉憑證與上層憑證金鑰、TLS 1.2 DHE、SSH 主機金鑰、非 CNSA 項目 |
+| `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證 |
 | `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組 |
-| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；IIS 未實測） |
+| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；OpenSSH ML-DSA 主機金鑰；IIS 未實測） |
 | `serve` | 網頁服務，含 SSRF 防護（位址檢查、解析後以 IP 連線、埠白名單、速率限制） |
 | `mcp` | stdio MCP 伺服器，給 Claude Code 等代理人使用；手冊在 `skill/pqc-doctor/SKILL.md` |
 
@@ -28,6 +31,8 @@ docker run --rm pqc-doctor:dev scan example.com
 docker run --rm pqc-doctor:dev scan 203.0.113.10:443 --sni example.com     # CDN 後方原站
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --html /out/report.html
 docker run --rm pqc-doctor:dev ssh git.example.com
+docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/inventory.csv   # NSA 盤點表
+docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # 加做 CNSA 2.0
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm -v $PWD/cap:/cap pqc-doctor:dev passive --pcap /cap/traffic.pcapng
 
@@ -44,10 +49,28 @@ claude --mcp-config lab/mcp.json
 
 | 欄位 | 值 |
 |---|---|
-| `verdict.kex` | `pqc_default` 預設協商 ML-KEM／`pqc_not_preferred` 支援但伺服器選傳統／`draft_kyber`／`no_pqc`／`unreachable` |
+| `verdict.kex` | `pqc_default` 預設協商 ML-KEM／`pqc_not_preferred` 支援但伺服器選傳統／`pqc_supported` 支援但預設模式握手失敗／`draft_kyber`／`no_pqc`／`unreachable` |
 | `verdict.protocol_floor` | `tls13`／`tls12`（TLS 1.2 無法承載混合群組） |
 | `verdict.hrr` | `upgrade_via_hrr`／`accepts_classical_share`（支援但不回 HRR，被動盤點會誤判）／`inconclusive`／`n/a` |
 | SSH `verdict.kex` | `pqc_mlkem`／`pqc_sntrup_only`／`no_pqc` |
+| SSH `verdict.hostkey` | `pqc`（提供 ssh-mldsa44-ed25519）／`transitional`／`flagged` |
+| `verdict.inventory.non_cnsa` | CNSA 1.0 與 2.0 都未核准的項目清單 |
+| `verdict.cnsa2.status` | `compliant`／`kex_ready`（憑證仍為 CNSA 1.0）／`not_ready`，只在 `--profile cnsa2` 時出現 |
+
+### 非 CNSA 分類
+
+NSA 公告要求盤點 CNSA 1.0 與 2.0 都未核准的演算法，並舉例 DSA、P-384 與 P-521 以外的橢圓曲線（ECDH、ECDSA）、EdDSA、
+已淘汰的 Diffie-Hellman 群組、配對式密碼；根憑證以 RSA 3072 或 P-384 為基準。pqc-doctor 依此把金鑰分成三類：
+
+| 分類 | 例子 |
+|---|---|
+| `pqc` 後量子 | ML-DSA 憑證、ssh-mldsa44-ed25519、含 ML-KEM 的混合群組 |
+| `transitional` CNSA 1.0 過渡 | EC P-384、P-521、RSA 3072 以上、ecdsa-sha2-nistp384 |
+| `flagged` 非 CNSA | EC P-256、Ed25519、DSA、RSA 低於 3072、X25519 或 P-256 的純傳統金鑰交換、TLS 1.2 DHE 2048 |
+
+RSA 不在 NSA 的舉例中，但低於 3072 位元不符 CNSA 1.0，因此同樣列為非 CNSA。
+**分類只表示需要盤點與規劃替換，不代表演算法已被攻破。** X25519MLKEM768 這類混合群組的安全性取決於 ML-KEM，仍是建議的金鑰交換；
+CNSA 2.0 另外要求 ML-KEM-1024，只在 `--profile cnsa2` 時檢查。
 
 措辭規則參考 ExtraHop `agent-skills` 的 `extrahop-pqc-tls-readiness`（MIT）：主動掃描說「支援／不支援」，被動分析只說「有觀察到／沒觀察到」。
 
@@ -55,21 +78,24 @@ claude --mcp-config lab/mcp.json
 
 知識庫在 `pqc_doctor/remedies/*.toml`。`verified = false` 的條目不會出現在建議中（`--include-unverified` 才顯示）。
 
-`lab/run_matrix.py` 在本機 docker 網路內啟動 38 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
-另外驗證在 OpenSSL 3.0 上套用片段會失敗。修改知識庫後必須重跑：
+`lab/run_matrix.py` 在本機 docker 網路內啟動 59 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
+另外驗證在 OpenSSL 3.0 上套用片段會失敗，以及 CNSA 2.0 片段、TLS 1.2 DHE 偵測、OpenSSH 10.6 ML-DSA 主機金鑰。修改知識庫後必須重跑：
 
 ```bash
 python3 lab/run_matrix.py            # 全部
 python3 lab/run_matrix.py --only nginx --keep
 ```
 
-2026-11-24 結果：38/38 通過（`lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
+2026-12-03 結果：59/59 通過（`lab/results-20261203.json`；2026-11-24 的 38 案見 `lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
 
 - Ubuntu 24.04 的 Apache 加上 `SSLOpenSSLConfCmd Groups X25519MLKEM768...` 時 `apachectl configtest` 仍回 Syntax OK，但啟動失敗。
 - OpenSSH 9.9 支援 mlkem768x25519 但預設仍把 sntrup761 排第一。
 - HAProxy 3.4、Caddy 2.11、Traefik 3.8、Node 24、JDK 27 寫死舊曲線清單就會失去 ML-KEM。
 - JDK 25 從 25.0.5 起預設支援 ML-KEM（25.0.4 以前不支援，且設定未知群組會被靜默忽略）。
 - IIS（Schannel）無法在 Linux lab 驗證，條目標為未驗證，預設不輸出。
+- OpenSSL 3.5 的預設群組不含 ML-KEM-1024；nginx、Apache、HAProxy、Node 24、JDK 27 都要明確加入 SecP384r1MLKEM1024，加入後一般用戶端仍協商 X25519MLKEM768。
+- Traefik 3.8（Go 1.27.4）預設就接受 SecP384r1MLKEM1024；Caddy 2.11.9 的 curves 不認得這個名稱，寫入後無法啟動。
+- OpenSSH 10.6p2 的 `ssh-keygen -A` 會產生 ssh-mldsa44-ed25519 主機金鑰並預設提供；sshd_config 明確列出 HostKey 時要自己加上。OpenSSH 10.6 沒有 ML-KEM-1024 金鑰交換，也沒有 ML-DSA-87 主機金鑰，無法符合 CNSA 2.0。
 
 ## 測試
 
@@ -81,7 +107,7 @@ python3 -m unittest discover -s tests       # 單元測試（含 1123 被動側�
 
 ## 範圍外
 
-QUIC（HTTP/3）、IPsec、資料庫與應用層加密、憑證鏈與 CA 階層盤點、程式碼內密碼學用法（可搭配 CycloneDX CBOM）。
+QUIC（HTTP/3）、IPsec、資料庫與應用層加密、根憑證庫與私有 CA 階層（只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內密碼學用法（可搭配 CycloneDX CBOM）。
 
 ## 已知環境陷阱
 

@@ -4,7 +4,12 @@ import csv
 import html
 import io
 
+from . import cnsa
+
 LEVEL = {"high": "高", "medium": "中", "info": "資訊"}
+NSA_FOOTER = ("非 CNSA 指 CNSA 1.0 與 2.0 都未核准的演算法。NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求盤點這類項目，"
+              "舉例 DSA、P-384 與 P-521 以外的橢圓曲線、EdDSA、已淘汰的 DH 群組、配對式密碼；RSA 低於 3072 位元不在舉例中，但同樣不符 CNSA 1.0。"
+              "分類只表示需要盤點與規劃替換，不代表演算法已被攻破。")
 SSH_KEX = {"pqc_mlkem": "支援 ML-KEM（FIPS 203）", "pqc_sntrup_only": "只有 sntrup761（非 NIST 標準）",
            "no_pqc": "不支援後量子金鑰交換", "unreachable": "無法連線"}
 HRR = {"upgrade_via_hrr": "會回 HRR 要求改送 ML-KEM", "mlkem_without_hrr": "直接協商 ML-KEM",
@@ -16,21 +21,33 @@ def _row(r):
     v = r.get("verdict") or {}
     if r["type"] == "tls":
         d = r["modes"].get("default", {})
-        cert = v.get("cert") or {}
-        cdesc = f"{cert.get('key_alg') or ''} {cert.get('curve') or cert.get('key_bits') or ''}".strip()
+        leaf = (v.get("inventory") or {}).get("leaf") or {}
+        cdesc = f"{leaf['desc']}（{cnsa.LABEL[leaf['class']]}）" if leaf else "-"
         return {"type": "TLS", "target": r["label"], "status": v.get("kex_label"),
                 "detail": f"{d.get('protocol') or '-'} / {d.get('group') or '-'}",
-                "hrr": HRR.get(v.get("hrr"), v.get("hrr")), "cert": cdesc or "-",
-                "software": (r.get("fingerprint") or {}).get("primary") or "?"}
+                "hrr": HRR.get(v.get("hrr"), v.get("hrr")), "cert": cdesc,
+                "software": (r.get("fingerprint") or {}).get("primary") or "?",
+                "non_cnsa": "；".join((v.get("inventory") or {}).get("non_cnsa") or []) or "-",
+                "cnsa2": (v.get("cnsa2") or {}).get("label") or "-"}
     if r["type"] == "ssh":
+        hk = r.get("server_hostkeys") or []
         return {"type": "SSH", "target": r["label"], "status": SSH_KEX.get(v.get("kex"), v.get("kex")),
-                "detail": r.get("negotiated_kex") or "-", "hrr": "-", "cert": r.get("host_key_alg") or "-",
-                "software": r.get("banner") or "?"}
-    return {"type": "ERR", "target": r.get("label"), "status": r.get("error"), "detail": "", "hrr": "", "cert": "", "software": ""}
+                "detail": r.get("negotiated_kex") or "-", "hrr": "-", "cert": ", ".join(hk) or r.get("host_key_alg") or "-",
+                "software": r.get("banner") or "?",
+                "non_cnsa": "；".join((v.get("inventory") or {}).get("non_cnsa") or []) or "-",
+                "cnsa2": (v.get("cnsa2") or {}).get("label") or "-"}
+    return {"type": "ERR", "target": r.get("label"), "status": r.get("error"), "detail": "", "hrr": "", "cert": "",
+            "software": "", "non_cnsa": "", "cnsa2": ""}
 
 
 COLS = [("type", "類型"), ("target", "目標"), ("status", "金鑰交換"), ("detail", "預設協商"),
-        ("hrr", "HRR 行為"), ("cert", "憑證／主機金鑰"), ("software", "軟體（推測）")]
+        ("hrr", "HRR 行為"), ("cert", "憑證／主機金鑰"), ("non_cnsa", "非 CNSA 項目"), ("software", "軟體（推測）")]
+
+
+def _cols(env):
+    if any(r.get("profile") == "cnsa2" or (r.get("verdict") or {}).get("cnsa2") for r in env["results"]):
+        return COLS + [("cnsa2", "CNSA 2.0")]
+    return COLS
 
 
 def text(env):
@@ -38,7 +55,10 @@ def text(env):
     for r in env["results"]:
         row = _row(r)
         out.append(f"[{row['type']}] {row['target']}\n  金鑰交換：{row['status']}\n  預設協商：{row['detail']}"
-                   f"\n  HRR：{row['hrr']}　憑證：{row['cert']}　軟體：{row['software']}")
+                   f"\n  HRR：{row['hrr']}　{'憑證' if row['type'] == 'TLS' else '主機金鑰'}：{row['cert']}　軟體：{row['software']}"
+                   f"\n  非 CNSA 項目：{row['non_cnsa']}")
+        if row.get("cnsa2") not in (None, "-", ""):
+            out.append(f"  CNSA 2.0：{row['cnsa2']}")
         for f in (r.get("verdict") or {}).get("findings", []):
             out.append(f"  - [{LEVEL.get(f['level'], f['level'])}] {f['msg']}")
         for rec in r.get("recommendations", []):
@@ -51,10 +71,47 @@ def text(env):
 
 def to_csv(env):
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=[k for k, _ in COLS])
+    w = csv.DictWriter(buf, fieldnames=[k for k, _ in _cols(env)], extrasaction="ignore")
     w.writeheader()
     for r in env["results"]:
         w.writerow(_row(r))
+    return buf.getvalue()
+
+
+INV_COLS = ["target", "host", "port", "type", "scanned_at", "software", "protocol", "kex_negotiated", "pqc_kex",
+            "handshake_sig", "leaf_key", "leaf_class", "chain", "tls12_dhe", "ssh_hostkeys", "non_cnsa", "cnsa2"]
+
+
+def inventory_rows(env):
+    """NSA 2026-12 公告要求的盤點欄位：金鑰建立、簽章、憑證各用什麼演算法，哪些不在 CNSA 範圍。"""
+    rows = []
+    for r in env["results"]:
+        v = r.get("verdict") or {}
+        inv = v.get("inventory") or {}
+        row = {"target": r.get("label"), "host": r.get("host"), "port": r.get("port"), "type": r.get("type"),
+               "scanned_at": env["generated_at"], "non_cnsa": "；".join(inv.get("non_cnsa") or []), "cnsa2": inv.get("cnsa2") or ""}
+        if r.get("type") == "tls":
+            leaf = inv.get("leaf") or {}
+            row.update(software=(r.get("fingerprint") or {}).get("primary") or "", protocol=inv.get("protocol") or "",
+                       kex_negotiated=inv.get("kex_negotiated") or "", pqc_kex=" ".join(inv.get("pqc_groups_accepted") or []),
+                       handshake_sig=inv.get("handshake_sig") or "", leaf_key=leaf.get("desc", ""), leaf_class=leaf.get("class", ""),
+                       chain="；".join(f"{c['cn']}={c['desc']}" for c in inv.get("chain") or []), tls12_dhe=inv.get("tls12_dhe") or "")
+        elif r.get("type") == "ssh":
+            row.update(software=r.get("banner") or "", protocol="SSH", kex_negotiated=inv.get("kex_negotiated") or "",
+                       pqc_kex=" ".join(inv.get("pqc_kex_offered") or []), handshake_sig=r.get("host_key_alg") or "",
+                       ssh_hostkeys=" ".join(inv.get("hostkeys") or []))
+        else:
+            row.update(non_cnsa=r.get("error") or "")
+        rows.append(row)
+    return rows
+
+
+def to_inventory_csv(env):
+    buf = io.StringIO()
+    w = csv.DictWriter(buf, fieldnames=INV_COLS, extrasaction="ignore")
+    w.writeheader()
+    for row in inventory_rows(env):
+        w.writerow(row)
     return buf.getvalue()
 
 
@@ -76,10 +133,10 @@ def _md_rec(rec):
 
 def markdown(env):
     s = ["# PQC 檢測報告", "", f"產生時間：{env['generated_at']}　工具：{env['tools']['openssl']}；{env['tools']['ssh']}", "",
-         "| " + " | ".join(h for _, h in COLS) + " |", "|" + "---|" * len(COLS)]
+         "| " + " | ".join(h for _, h in _cols(env)) + " |", "|" + "---|" * len(_cols(env))]
     for r in env["results"]:
         row = _row(r)
-        s.append("| " + " | ".join(str(row[k]).replace("|", "/") for k, _ in COLS) + " |")
+        s.append("| " + " | ".join(str(row[k]).replace("|", "/") for k, _ in _cols(env)) + " |")
     s.append("")
     for r in env["results"]:
         v = r.get("verdict") or {}
@@ -89,7 +146,8 @@ def markdown(env):
         s += [f"- **{LEVEL.get(f['level'], f['level'])}**：{f['msg']}" for f in v.get("findings", [])]
         s.append("")
         s += [_md_rec(rec) for rec in r.get("recommendations", [])]
-    s += ["", "---", "判定說明：主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。"]
+    s += ["", "---", "判定說明：主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。",
+          "", NSA_FOOTER]
     return "\n".join(s)
 
 
@@ -109,7 +167,7 @@ pre{background:var(--code);padding:10px;border-radius:6px;overflow-x:auto;font-s
 
 def _cls(r):
     k = (r.get("verdict") or {}).get("kex")
-    return "ok" if k in ("pqc_default", "pqc_mlkem") else ("medium" if k in ("pqc_not_preferred", "pqc_sntrup_only", "draft_kyber") else "high")
+    return "ok" if k in ("pqc_default", "pqc_mlkem") else ("medium" if k in ("pqc_not_preferred", "pqc_supported", "pqc_sntrup_only", "draft_kyber") else "high")
 
 
 def html_report(env):
@@ -117,10 +175,10 @@ def html_report(env):
     s = ["<!doctype html><html lang='zh-Hant'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
          f"<title>PQC 檢測報告</title><style>{CSS}</style></head><body>",
          "<h1>PQC 檢測報告</h1>", f"<div class='mut'>{e(env['generated_at'])}｜{e(env['tools']['openssl'])}｜{e(env['tools']['ssh'])}</div>",
-         "<div class='tw'><table><tr>" + "".join(f"<th>{h}</th>" for _, h in COLS) + "</tr>"]
+         "<div class='tw'><table><tr>" + "".join(f"<th>{h}</th>" for _, h in _cols(env)) + "</tr>"]
     for r in env["results"]:
         row = _row(r)
-        s.append("<tr>" + "".join(f"<td class='{_cls(r) if k == 'status' else ''}'>{e(str(row[k]))}</td>" for k, _ in COLS) + "</tr>")
+        s.append("<tr>" + "".join(f"<td class='{_cls(r) if k == 'status' else ''}'>{e(str(row[k]))}</td>" for k, _ in _cols(env)) + "</tr>")
     s.append("</table></div>")
     for r in env["results"]:
         v = r.get("verdict") or {}
@@ -139,5 +197,6 @@ def html_report(env):
         if r.get("withheld"):
             s.append(f"<p class='mut'>另有未經 lab 驗證的建議：{e(', '.join(r['withheld']))}</p>")
         s.append("</div>")
-    s.append("<p class='mut'>主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。</p></body></html>")
+    s.append("<p class='mut'>主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。</p>")
+    s.append(f"<p class='mut'>{e(NSA_FOOTER)}</p></body></html>")
     return "\n".join(s)

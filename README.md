@@ -5,6 +5,8 @@
 
 狀態：v0.2.0。授權 Apache-2.0。
 
+網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫與本機報告檢視器，不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
+
 ## 功能
 
 | 功能 | 說明 |

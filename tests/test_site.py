@@ -29,7 +29,7 @@ class T(unittest.TestCase):
         for k, v in kb.items():
             self.assertEqual(f"remedies/{k}.html" in self.files, bool(v.get("verified")), k)
         index = (self.dest / "remedies/index.html").read_text()
-        self.assertNotIn("iis.html", index)
+        self.assertIn("iis.html", index)
 
     def test_csp_and_no_inline_code(self):
         for f in self.files:

@@ -5,7 +5,7 @@
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.4.1（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文；被動分析可依來源 IP 認出設備）。授權 Apache-2.0。
+狀態：v0.4.2（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文；被動分析可依來源 IP 認出設備；IIS 修補條目已在 Windows Server 2025 實測）。授權 Apache-2.0。
 
 - 線上檢測：https://pqc.cyberq.tw/ （不用安裝，一次檢查一個網域的 443 埠；即本專案的 `serve --public`，由 CyberQ 賽博客營運）
 - 專案網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫、本機報告檢視器、[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)；英文版在 https://cyberqtw.github.io/pqc-doctor/en/ ；不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
@@ -39,7 +39,7 @@
 | `--inventory` | NSA 盤點格式 CSV：協商群組、交握簽章、葉憑證與上層憑證金鑰、TLS 1.2 DHE、SSH 主機金鑰、非 CNSA 項目 |
 | `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證 |
 | `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組。0.4.1 起另列來源 IP（`per_src`：每台設備的連線數、有宣告 PQC、沒宣告 PQC、協商到 PQC；`client_no_pq_by_src`：來源、JA4、SNI），可以認出是哪台設備不支援；報告要給外部時加 `--no-src` 拿掉 |
-| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；OpenSSH ML-DSA 主機金鑰；IIS 未實測） |
+| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；OpenSSH ML-DSA 主機金鑰；IIS 以 Windows Server 2025 VM 實測） |
 | `serve` | 網頁服務，含 SSRF 防護（位址檢查、解析後以 IP 連線、埠白名單、速率限制）；`--public` 為公開模式，見下方「公開模式」 |
 | `mcp` | stdio MCP 伺服器，給 Claude Code 等代理人使用；手冊在 `skill/pqc-doctor/SKILL.md` |
 
@@ -149,7 +149,7 @@ python3 lab/run_matrix.py --only nginx --keep
 - OpenSSH 9.9 支援 mlkem768x25519 但預設仍把 sntrup761 排第一。
 - HAProxy 3.4、Caddy 2.11、Traefik 3.8、Node 24、JDK 27 寫死舊曲線清單就會失去 ML-KEM。
 - JDK 25 從 25.0.5 起預設支援 ML-KEM（25.0.4 以前不支援，且設定未知群組會被靜默忽略）。
-- IIS（Schannel）無法在 Linux lab 驗證，條目標為未驗證，預設不輸出。
+- IIS（Schannel）不在 Linux lab 矩陣內，條目是 2026-12-03 在 Windows Server 2025 評估版 VM（組建 26100.1742 與 26100.33438）手動實測驗證。
 - OpenSSL 3.5 的預設群組不含 ML-KEM-1024；nginx、Apache、HAProxy、Node 24、JDK 27 都要明確加入 SecP384r1MLKEM1024，加入後一般用戶端仍協商 X25519MLKEM768。
 - Traefik 3.8（Go 1.27.4）預設就接受 SecP384r1MLKEM1024；Caddy 2.11.9 的 curves 不認得這個名稱，寫入後無法啟動。
 - OpenSSH 10.6p2 的 `ssh-keygen -A` 會產生 ssh-mldsa44-ed25519 主機金鑰並預設提供；sshd_config 明確列出 HostKey 時要自己加上。OpenSSH 10.6 沒有 ML-KEM-1024 金鑰交換，也沒有 ML-DSA-87 主機金鑰，無法符合 CNSA 2.0。

@@ -12,7 +12,7 @@
 <p>依 NSA 公告的舉例，把金鑰分成三類。</p>
 <figure><table><thead><tr><th>分類</th><th>例子</th></tr></thead><tbody><tr><td>pqc 後量子</td><td>ML-DSA 憑證、ssh-mldsa44-ed25519、含 ML-KEM 的混合群組</td></tr><tr><td>transitional CNSA 1.0 過渡</td><td>EC P-384、P-521、RSA 3072 以上、ecdsa-sha2-nistp384</td></tr><tr><td>flagged 非 CNSA</td><td>EC P-256、Ed25519、DSA、RSA 低於 3072、X25519 或 P-256 的純傳統金鑰交換</td></tr></tbody></table></figure>
 <p>這個分類只表示「需要盤點與規劃替換」，不代表演算法已被攻破。RSA 不在 NSA 的舉例裡，RSA 2048 被列為非 CNSA，是因為 CNSA 1.0 要求 3072 位元以上。</p>
-<p>偵測到伺服器軟體後，工具會從修補知識庫挑出對應的設定步驟。知識庫涵蓋 nginx、Apache、HAProxy、Caddy、Go 與 Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS，每一條都在 lab 裡實測過，<code>verified = false</code> 的條目（目前只有 IIS）預設不輸出。</p>
+<p>偵測到伺服器軟體後，工具會從修補知識庫挑出對應的設定步驟。知識庫涵蓋 nginx、Apache、HAProxy、Caddy、Go 與 Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、IIS，每一條都實測過（IIS 於 0.4.2 以 Windows Server 2025 虛擬機補測），<code>verified = false</code> 的條目預設不輸出。</p>
 <h2 id="s2">安裝：一律用容器</h2>
 <p>只想檢查網站的話，可以先用不必安裝的線上版 <a href="https://pqc.cyberq.tw/">pqc.cyberq.tw</a>，見下文「線上版」一節。要掃內網、SSH 或產出盤點表，再照以下步驟用容器執行。</p>
 <p>ML-KEM 要 OpenSSL 3.5 以上才支援，而 Ubuntu 24.04、Debian 12、RHEL 9 的系統 OpenSSL 都是 3.0 系列，所以 pqc-doctor 一律包成容器執行。從 GitHub 取得原始碼後建置映像：</p>
@@ -131,7 +131,7 @@ ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
 <ul>
 <li><strong>只看伺服器送出的東西</strong>　憑證鏈只看伺服器送出的部分，根憑證庫、私有 CA 階層、韌體與程式碼簽章、程式碼內的密碼學用法都不在範圍內。程式碼部分可以搭配 CycloneDX CBOM。</li>
 <li><strong>不涵蓋 QUIC、IPsec 與資料庫加密</strong>　HTTP/3 走 QUIC，要另外檢查。</li>
-<li><strong>IIS 未驗證</strong>　Windows Schannel 無法在 Linux lab 實測，知識庫條目標為未驗證，預設不輸出。</li>
+<li><strong>IIS 不在 lab 矩陣</strong>　Windows Schannel 無法在 Linux lab 實測，0.4.2 起改以 Windows Server 2025 評估版虛擬機實測，條目已標為驗證。</li>
 <li><strong>只掃你有權限的目標</strong>　主動握手對對方來說就是一次連線，SSH 掃描還會在對方日誌留下登入失敗紀錄。本文的公開網站只做一般握手，沒有任何攻擊行為。</li>
 </ul>
 <h2 id="s12">觀點：盤點表先做出來，比爭論演算法有沒有被破更實際</h2>

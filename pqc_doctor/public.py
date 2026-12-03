@@ -38,10 +38,10 @@ def normalize_host(host):
     try:
         h = h.encode("idna").decode("ascii")
     except UnicodeError:
-        raise Rejected(400, "bad_host", "網域名稱格式不正確")
+        raise Rejected(400, "bad_host", "網域名稱格式不正確，請輸入網域，例如 example.com")
     labels = h.split(".")
     if len(h) > 253 or len(labels) < 2 or not all(LABEL_RE.match(x) for x in labels) or labels[-1].isdigit():
-        raise Rejected(400, "bad_host", "網域名稱格式不正確")
+        raise Rejected(400, "bad_host", "網域名稱格式不正確，請輸入網域，例如 example.com")
     return h
 
 

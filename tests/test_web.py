@@ -35,3 +35,29 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class InternalBadTarget(unittest.TestCase):
+    """內部模式：格式不正確的目標回 400 與可讀的訊息，不是 Python 例外字串。"""
+
+    def test_bad_target_message(self):
+        import http.client
+        import json
+        import threading
+        import urllib.parse
+        from http.server import ThreadingHTTPServer
+        srv = ThreadingHTTPServer(("127.0.0.1", 0), web.make_handler(web.Policy([]), web.Limiter(10, 2), None))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            for t, lang, want in (("a.b:abc", "zh", "例如 example.com"), ("ftp://a.b", "en", "e.g. example.com")):
+                c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=10)
+                c.request("GET", "/api/scan?" + urllib.parse.urlencode({"target": t, "lang": lang}))
+                r = c.getresponse()
+                body = json.loads(r.read())
+                c.close()
+                self.assertEqual(r.status, 400, t)
+                self.assertIn(want, body["error"])
+                self.assertNotIn("invalid literal", body["error"])
+        finally:
+            srv.shutdown()
+            srv.server_close()

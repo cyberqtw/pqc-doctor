@@ -176,6 +176,40 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.req("GET", "/pqc/scan?target=example.com")[0], 405)
         self.assertEqual(self.req("GET", "/pqc/healthz")[0], 200)
 
+    def test_form_script(self):
+        st, body, h = self.req("GET", "/pqc/?lang=zh")
+        self.assertIn('<script src="/pqc/static/pqc-form.js?v=', body)
+        self.assertIn('data-callback="pqcTsOk"', body)
+        self.assertIn('data-expired-callback="pqcTsReset"', body)
+        self.assertIn('<button disabled data-label="檢測" data-busy="檢測中…"', body)
+        self.assertIn("form-action 'self'", h["Content-Security-Policy"])
+        self.assertIn("script-src 'self' https://challenges.cloudflare.com", h["Content-Security-Policy"])
+        st, js, h = self.req("GET", "/pqc/static/pqc-form.js")
+        self.assertEqual(st, 200)
+        self.assertTrue(h["Content-Type"].startswith("text/javascript"))
+        for name in ("pqcTsOk", "pqcTsReset", "data-busy", "pageshow"):
+            self.assertIn(name, js)
+        st, body, _ = self.req("GET", "/pqc/?lang=en")
+        self.assertIn('<button disabled data-label="Check" data-busy="Checking…"', body)
+        st, body, _ = self.req("GET", "/pqc/terms")
+        self.assertNotIn("pqc-form.js", body)
+        self.pub.sitekey = ""
+        st, body, _ = self.req("GET", "/pqc/?lang=zh")
+        self.assertIn("<button>檢測</button>", body)
+        self.assertNotIn("pqc-form.js", body)
+
+    def test_pasted_urls(self):
+        for t in ("HTTPS://Example.com/path?q=1#x", "https\uff1a//example.com", "https//example.com/", "user@example.com"):
+            st, env = self.scan_json(target=t, **{"cf-turnstile-response": "good"})
+            self.assertEqual(st, 200, t)
+        self.assertEqual(len(self.scans), 1)
+        self.assertEqual(self.scans[0][2], "example.com")
+        st, env = self.scan_json(target="ftp://example.com", lang="en", **{"cf-turnstile-response": "good"})
+        self.assertEqual(st, 400)
+        self.assertIn("such as example.com", env["error"])
+        st, env = self.scan_json(target="ftp://example.com", lang="zh", **{"cf-turnstile-response": "good"})
+        self.assertIn("例如 example.com", env["error"])
+
     def test_rejections(self):
         cases = [({"target": "1.1.1.1", "cf-turnstile-response": "good"}, 400),
                  ({"target": "example.com", "type": "ssh", "cf-turnstile-response": "good"}, 400),

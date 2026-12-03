@@ -51,6 +51,23 @@ class T(unittest.TestCase):
         self.assertEqual(scan.parse_target("[::1]:22", 443), ("::1", 22))
         self.assertEqual(scan.parse_target("a.b", 443), ("a.b", 443))
 
+    def test_parse_target_lenient(self):
+        ok = {"HTTPS://wordpress.org": "wordpress.org", "Https://WordPress.org/news/": "WordPress.org",
+              "https://wordpress.org?x=1": "wordpress.org", "wordpress.org#top": "wordpress.org",
+              "https://user:pw@wordpress.org/": "wordpress.org", "https\uff1a//wordpress.org": "wordpress.org",
+              "https//wordpress.org": "wordpress.org", "https:/wordpress.org": "wordpress.org",
+              "\uff57\uff4f\uff52\uff44\uff50\uff52\uff45\uff53\uff53\uff0e\uff4f\uff52\uff47": "wordpress.org",
+              "  wordpress.org  ": "wordpress.org", "wordpress\u3002org": "wordpress.org", "wordpress.org:": "wordpress.org",
+              "http://wordpress.org": "wordpress.org", "wordpress.org\\x": "wordpress.org"}
+        for t, host in ok.items():
+            self.assertEqual(scan.parse_target(t, 443), (host, 443), t)
+        self.assertEqual(scan.parse_target("https\uff1a//a.b\uff1a8443/", 443), ("a.b", 8443))
+        self.assertEqual(scan.parse_target("ssh://root@10.0.0.5:2222", 22), ("10.0.0.5", 2222))
+        self.assertEqual(scan.parse_target("a.b:\uff18\uff14\uff14\uff13", 443), ("a.b", 8443))
+        for t in ("ftp://a.b", "a.b:abc", "a.b:0", "a.b:70000", "https://", ""):
+            with self.assertRaises(ValueError, msg=t):
+                scan.parse_target(t, 443)
+
     def test_parse_s_client(self):
         r = probe_tls.parse_s_client(S_CLIENT_PQ)
         self.assertTrue(r["ok"] and r["hrr"])

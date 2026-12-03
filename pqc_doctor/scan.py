@@ -2,27 +2,47 @@
 
 import concurrent.futures as cf
 import datetime as dt
+import re
+import unicodedata
 
 from . import fingerprint, i18n, probe_ssh, probe_tls, remedies, verdict
 
 SCHEMA = "pqc-doctor/2"
 
 
+_KNOWN_SCHEME = re.compile(r"(?i)^(?:https?|ssh)(?::/*|//+)")
+_OTHER_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*://")
+
+
 def parse_target(s, default_port):
-    """host、host:port、[v6]:port、https://host:port/。"""
-    s = s.strip()
-    for pre in ("https://", "http://", "ssh://"):
-        if s.startswith(pre):
-            s = s[len(pre):]
-    s = s.split("/")[0]
+    """host、host:port、[v6]:port，或貼上的整段網址。
+
+    寬鬆處理使用者常見的輸入：全形字（https：／／、ｅｘａｍｐｌｅ．ｃｏｍ、「。」）、
+    大小寫不同的 http／https／ssh 前綴、少了冒號的 https//、帳號（user@）、路徑、查詢參數與錨點。
+    其他協定（ftp:// 等）與不正確的埠號丟 ValueError。
+    """
+    s = unicodedata.normalize("NFKC", s or "").replace("。", ".").strip()
+    m = _KNOWN_SCHEME.match(s)
+    if m:
+        s = s[m.end():]
+    elif _OTHER_SCHEME.match(s):
+        raise ValueError("unsupported scheme")
+    s = re.split(r"[/?#\\]", s, maxsplit=1)[0].rsplit("@", 1)[-1].strip()
     if s.startswith("["):
         host, _, rest = s[1:].partition("]")
-        port = int(rest[1:]) if rest.startswith(":") else default_port
+        p = rest[1:] if rest.startswith(":") else ""
     elif s.count(":") == 1:
         host, p = s.split(":")
+    else:
+        host, p = s, ""
+    if not p:
+        port = default_port
+    elif p.isascii() and p.isdigit() and 0 < int(p) < 65536:
         port = int(p)
     else:
-        host, port = s, default_port
+        raise ValueError("bad port")
+    if not host:
+        raise ValueError("empty host")
     return host, port
 
 

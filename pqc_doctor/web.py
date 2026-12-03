@@ -30,8 +30,34 @@ PUBLIC_CONCURRENT = 2
 MAX_BODY = 8192
 TURNSTILE_ORIGIN = "https://challenges.cloudflare.com"
 CSP_INTERNAL = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"
-CSP_PUBLIC = (f"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src {TURNSTILE_ORIGIN}; frame-src {TURNSTILE_ORIGIN}; "
+CSP_PUBLIC = (f"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self' {TURNSTILE_ORIGIN}; frame-src {TURNSTILE_ORIGIN}; "
               "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
+
+# 公開首頁的表單指令碼（CSP 不允許內嵌，由 /static/pqc-form.js 提供）：
+# 人機驗證完成前按鈕停用；送出後顯示「檢測中」避免重複送出；從上一頁返回時重設驗證（權杖只能用一次）。
+FORM_JS_NAME = "pqc-form.js"
+FORM_JS = b"""(function () {
+  "use strict";
+  function each(fn) { Array.prototype.forEach.call(document.querySelectorAll("form[data-pqc] button"), fn); }
+  function wait(b) { b.disabled = true; b.textContent = b.getAttribute("data-label"); }
+  window.pqcTsOk = function () { each(function (b) { b.disabled = false; b.textContent = b.getAttribute("data-label"); }); };
+  window.pqcTsReset = function () { each(wait); };
+  document.addEventListener("submit", function (ev) {
+    var f = ev.target;
+    if (!f.hasAttribute || !f.hasAttribute("data-pqc")) { return; }
+    var b = f.querySelector("button");
+    if (!b) { return; }
+    if (b.disabled) { ev.preventDefault(); return; }
+    b.disabled = true;
+    b.textContent = b.getAttribute("data-busy");
+  });
+  window.addEventListener("pageshow", function (ev) {
+    if (!ev.persisted) { return; }
+    each(wait);
+    if (window.turnstile) { window.turnstile.reset(); }
+  });
+})();
+"""
 
 
 class ResolveError(ValueError):
@@ -174,9 +200,9 @@ PAGE_ARGS = {"zh": {"hl": "zh-Hant", "title": "PQC 檢測"}, "en": {"hl": "en", 
 
 # 內部模式的錯誤訊息
 INTERNAL_MSG = {
-    "zh": {"type": "type 只能是 tls 或 ssh", "profile": "profile 只能是 cnsa2", "empty": "缺少目標",
+    "zh": {"type": "type 只能是 tls 或 ssh", "profile": "profile 只能是 cnsa2", "empty": "缺少目標", "bad_target": "目標格式不正確，例如 example.com、example.com:8443 或 192.168.1.10",
            "rate": "每分鐘最多 {n} 次", "busy": "目前掃描數已滿，請稍後再試", "err_title": "無法檢測", "back": "返回", "again": "重新檢測"},
-    "en": {"type": "type must be tls or ssh", "profile": "profile can only be cnsa2", "empty": "No target given",
+    "en": {"type": "type must be tls or ssh", "profile": "profile can only be cnsa2", "empty": "No target given", "bad_target": "The target is not valid, e.g. example.com, example.com:8443 or 192.168.1.10",
            "rate": "At most {n} scans per minute", "busy": "Too many scans are running. Please try again later.",
            "err_title": "Cannot check", "back": "Back", "again": "Check another target"},
 }
@@ -199,6 +225,7 @@ main.wrap{padding-top:24px;padding-bottom:8px}
 input,select,button{font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg)}
 input[name=target]{flex:1 1 260px}
 button{cursor:pointer;background:#0e7490;border-color:#0e7490;color:#fff;font-weight:600;padding:9px 22px}button:hover{background:#155e75}
+button:disabled,button:disabled:hover{background:#64748b;border-color:#64748b;cursor:not-allowed}
 .cf-turnstile{flex-basis:100%}
 .points{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:8px 0 16px}
 .points div{border:1px solid var(--line);border-radius:10px;padding:12px 14px}.points h3{font-size:.95rem;margin:0 0 4px}
@@ -222,6 +249,10 @@ TXT = {
            "by": "by {name}", "github": "GitHub", "terms": "Terms and privacy",            "foot_src": "Open source", "back": "Back", "sep": " | ", "err_title": "Cannot check", "again": "Check another site"},
 }
 
+# 首頁檢測按鈕：label 平常、busy 送出後、wait 人機驗證完成前的提示
+BUTTON = {"zh": {"label": "檢測", "busy": "檢測中…", "wait": "請先完成下方的人機驗證"},
+          "en": {"label": "Check", "busy": "Checking…", "wait": "Complete the human verification below first"}}
+
 # 語言切換列：目前語言用粗體，另一個是連結
 LANG_NAV = {"zh": '<b>中文</b><a href="{base}{path}?lang=en" lang="en">English</a>',
             "en": '<a href="{base}{path}?lang=zh" lang="zh-Hant">中文</a><b>English</b>'}
@@ -229,10 +260,10 @@ LANG_NAV = {"zh": '<b>中文</b><a href="{base}{path}?lang=en" lang="en">English
 # 中文段落寫成一行：「。」後換行會被瀏覽器顯示成半形空白
 HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？</h1>
 <p class="lead">檢查網站的 TLS 是否支援後量子金鑰交換（ML-KEM），並依伺服器軟體提供經 lab 實測的修補建議。只能檢測網域的 443 埠，請只檢測你有權限檢測的網站。</p></section>
-<div class="panel"><form action="{base}/scan" method="post"><input type="hidden" name="lang" value="zh">
+<div class="panel"><form action="{base}/scan" method="post" data-pqc><input type="hidden" name="lang" value="zh">
 <input name="target" placeholder="example.com" required maxlength="253" autocomplete="off" aria-label="網域">
 <select name="profile" aria-label="檢查項目"><option value="">一般檢查</option><option value="cnsa2">加做 CNSA 2.0</option></select>
-<button>檢測</button>{turnstile_div}</form></div>
+{button}{turnstile_div}</form></div>
 <div class="points"><div><h3>金鑰交換</h3><p>是否預設協商 X25519MLKEM768 等混合群組，以及伺服器的群組偏好與 HRR 行為。</p></div>
 <div><h3>憑證與盤點</h3><p>葉憑證與憑證鏈的演算法，依 NSA 2026-12 公告分類為後量子、CNSA 1.0 過渡或非 CNSA。</p></div>
 <div><h3>修補建議</h3><p>推測伺服器軟體（nginx、Apache、HAProxy、Caddy、Node.js、Java 等），只給 lab 實測過的設定。</p></div></div>
@@ -241,10 +272,10 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <p class="mut">每次檢測會對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>""",
 "en": """<section class="hero"><h1>Is your website post-quantum ready?</h1>
 <p class="lead">Checks whether a website's TLS supports post-quantum key exchange (ML-KEM), and gives lab-tested remediation advice for the server software. Only port 443 of a domain name can be checked. Please only check websites you are authorized to test.</p></section>
-<div class="panel"><form action="{base}/scan" method="post"><input type="hidden" name="lang" value="en">
+<div class="panel"><form action="{base}/scan" method="post" data-pqc><input type="hidden" name="lang" value="en">
 <input name="target" placeholder="example.com" required maxlength="253" autocomplete="off" aria-label="Domain">
 <select name="profile" aria-label="Checks"><option value="">Standard check</option><option value="cnsa2">Also check CNSA 2.0</option></select>
-<button>Check</button>{turnstile_div}</form></div>
+{button}{turnstile_div}</form></div>
 <div class="points"><div><h3>Key exchange</h3><p>Whether hybrid groups such as X25519MLKEM768 are negotiated by default, plus the server's group preference and HRR behavior.</p></div>
 <div><h3>Certificates and inventory</h3><p>Algorithms of the leaf and chain certificates, classified as post-quantum, CNSA 1.0 transitional or non-CNSA per the NSA December 2026 advisory.</p></div>
 <div><h3>Remediation</h3><p>Guesses the server software (nginx, Apache, HAProxy, Caddy, Node.js, Java and more) and only gives settings verified in the lab.</p></div></div>
@@ -281,7 +312,7 @@ TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>�
 # 公開模式的英文錯誤訊息，依 Rejected.reason
 REJECT_EN = {
     "ip_literal": "This public service only accepts domain names, not IP addresses.",
-    "bad_host": "The domain name is not valid.",
+    "bad_host": "The domain name is not valid. Enter a domain name such as example.com.",
     "excluded": "The administrator of this domain has asked not to be checked.",
     "ip_10min": "At most {ip10} checks per 10 minutes. Please try again later.",
     "ip_day": "At most {ipday} checks per day.",
@@ -293,7 +324,7 @@ REJECT_EN = {
     "type": "This public service only offers TLS checks.",
     "profile": "profile can only be cnsa2.",
     "empty": "Please enter a domain name.",
-    "bad_target": "The target is not valid.",
+    "bad_target": "The target is not valid. Enter a domain name such as example.com.",
     "port": "This public service only checks port 443.",
     "resolve_fail": "The domain name could not be resolved.",
     "resolve_blocked": "The domain resolves to an address that is not public, so it cannot be checked.",
@@ -364,6 +395,7 @@ def make_handler(policy, limiter, pub=None):
                 logo = f'<img src="{src}" alt="{e(brand or "logo")}" width="40" height="40">'
             head.append(f"<style>{report.CSS}{PUBLIC_CSS}</style>")
             if path == "/" and pub.sitekey:
+                head.append(f'<script src="{ebase}/static/{FORM_JS_NAME}?v={html.escape(__version__)}"></script>')
                 head.append(f'<script src="{TURNSTILE_ORIGIN}/turnstile/v0/api.js" async defer></script>')
             by = f'<a class="by" href="{e(pub.brand_url)}">{e(t["by"].format(name=brand))}</a>' if brand and pub.brand_url else ""
             top = (f'<header class="top"><div class="wrap"><a class="brand" href="{ebase}/?lang={lang}">{logo}<span>{t["name"]}</span></a>{by}'
@@ -382,8 +414,16 @@ def make_handler(policy, limiter, pub=None):
             div = ""
             if pub.sitekey:
                 tl = "en" if lang == "en" else "zh-tw"
-                div = f'<div class="cf-turnstile" data-sitekey="{html.escape(pub.sitekey, quote=True)}" data-language="{tl}"></div>'
-            body = HOME[lang].format(base=ebase, turnstile_div=div, repo=REPO_URL, pages=PAGES_URL + ("en/" if lang == "en" else ""))
+                div = (f'<div class="cf-turnstile" data-sitekey="{html.escape(pub.sitekey, quote=True)}" data-language="{tl}" '
+                       'data-callback="pqcTsOk" data-expired-callback="pqcTsReset" data-error-callback="pqcTsReset" '
+                       'data-timeout-callback="pqcTsReset"></div>')
+            b = BUTTON[lang]
+            if pub.sitekey:
+                button = (f'<button disabled data-label="{b["label"]}" data-busy="{b["busy"]}" title="{b["wait"]}">{b["label"]}</button>')
+            else:
+                button = f'<button>{b["label"]}</button>'
+            body = HOME[lang].format(base=ebase, button=button, turnstile_div=div, repo=REPO_URL,
+                                     pages=PAGES_URL + ("en/" if lang == "en" else ""))
             return self._shell(lang, TXT[lang]["name"], body, "/")
 
         def _terms_page(self, lang):
@@ -444,6 +484,9 @@ def make_handler(policy, limiter, pub=None):
         def _asset(self, path):
             """品牌素材：/static/<檔名>，以及瀏覽器預設要的 /favicon.ico。"""
             name = path[len("/static/"):] if path.startswith("/static/") else None
+            if name == FORM_JS_NAME:
+                self._send(200, FORM_JS, "text/javascript; charset=utf-8", cache="public, max-age=3600")
+                return True
             for stem, (fname, data, ctype) in pub.assets.items():
                 if name == fname or (path == "/favicon.ico" and stem == "logo"):
                     self._send(200, data, ctype, cache="public, max-age=86400")
@@ -516,6 +559,9 @@ def make_handler(policy, limiter, pub=None):
                 return self._error(400, m["empty"], as_json, lang)
             try:
                 host, port = scan.parse_target(target, 443 if kind == "tls" else 22)
+            except ValueError:
+                return self._error(400, m["bad_target"], as_json, lang)
+            try:
                 ip = policy.resolve(host, port, lang)
             except ValueError as e:
                 return self._error(400, str(e), as_json, lang)
@@ -550,7 +596,7 @@ def make_handler(policy, limiter, pub=None):
                 try:
                     host, port = scan.parse_target(target, 443)
                 except ValueError:
-                    raise public.Rejected(400, "bad_target", "目標格式不正確")
+                    raise public.Rejected(400, "bad_target", "目標格式不正確，請輸入網域，例如 example.com")
                 if port not in public.PUBLIC_PORTS:
                     raise public.Rejected(400, "port", "公開服務只檢測 443 埠")
                 host = g.admit(ip, host, q.get("cf-turnstile-response"))

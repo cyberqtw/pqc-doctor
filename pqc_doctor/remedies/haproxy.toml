@@ -1,0 +1,21 @@
+id = "haproxy"
+name = "HAProxy"
+detect = ["haproxy"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-24 lab：haproxy:lts 3.4.8（OpenSSL 3.5.7）預設、寫死、套用片段三案；Ubuntu 24.04 套件版預設不支援"
+summary = "HAProxy 透過 curves 設定把群組清單交給 TLS 函式庫，連結 OpenSSL 3.5 以上或 AWS-LC 時可用 X25519MLKEM768。"
+requires = "`haproxy -vv` 顯示 Built with / Running on OpenSSL 3.5 以上，或 AWS-LC"
+steps = [
+  "用 `haproxy -vv | grep -i ssl` 確認函式庫版本。",
+  "在 global 區段設定 `ssl-default-bind-curves`，或在 bind 行加 `curves`。",
+  "reload 後重測。後端（server 行）連到原站也可用 `ssl-default-server-curves` 設定。",
+]
+snippet = '''
+global
+    ssl-default-bind-curves X25519MLKEM768:X25519:P-256
+    ssl-default-server-curves X25519MLKEM768:X25519:P-256
+'''
+pitfalls = ["haproxy:lts 3.4 連結 OpenSSL 3.5 時不設 curves 就預設協商 X25519MLKEM768；寫了 `ssl-default-bind-curves X25519:P-256` 這類舊清單才會失去 PQC。", "HAProxy 不送 Server 標頭，指紋多半辨識不到，需要人工確認前端是 HAProxy。"]
+verify = "pqc-doctor scan <host>"
+sources = ["https://docs.haproxy.org/3.2/configuration.html#3.1-ssl-default-bind-curves"]

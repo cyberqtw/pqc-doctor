@@ -1,0 +1,23 @@
+id = "java"
+name = "Java（JSSE：Tomcat、Jetty、Spring Boot 內嵌伺服器等）"
+detect = ["java", "tomcat", "jetty"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-24 lab：Temurin 21.0.13、25.0.1 到 25.0.4 預設不支援；25.0.5 起與 27.0.1 預設支援；27 寫死 jdk.tls.namedGroups、套用片段兩案"
+summary = "JSSE 的混合 ML-KEM（JEP 527）在 JDK 27 加入，並回移到 JDK 25.0.5（2026 年 10 月例行更新）。預設清單第一位就是 X25519MLKEM768。JDK 21 LTS 截至 21.0.13 尚未支援。"
+requires = "JDK 25.0.5 以上或 JDK 27 以上（`java -version`）"
+steps = [
+  "`java -version` 確認版本。JDK 25 升到 25.0.5 以上即可；JDK 21 以前需要升級到 25 LTS。",
+  "搜尋啟動參數與程式中的 `jdk.tls.namedGroups`、`SSLParameters.setNamedGroups`，寫死傳統群組會失去 ML-KEM。",
+  "Tomcat 若使用 OpenSSL（APR／tcnative 或 FFM 的 OpenSSL 實作），TLS 由 OpenSSL 處理，改依 OpenSSL 版本判斷。",
+]
+snippet = '''
+# JVM 參數（需要自訂清單時）
+-Djdk.tls.namedGroups=X25519MLKEM768,x25519,secp256r1,secp384r1
+'''
+pitfalls = [
+  "在 25.0.4 以前加上含 X25519MLKEM768 的 jdk.tls.namedGroups 不會報錯，未知群組會被靜默忽略，看起來像設定成功但實際沒有 ML-KEM。",
+  "容器映像常釘舊的 JDK 小版本，要確認實際執行的版本，不是 Dockerfile 的大版本號。",
+]
+verify = "pqc-doctor scan <host>"
+sources = ["https://openjdk.org/jeps/527", "https://inside.java/2026/02/17/tls-post-quantum-hybrid-key-exchange/"]

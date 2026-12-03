@@ -1,0 +1,22 @@
+id = "caddy"
+name = "Caddy"
+detect = ["caddy"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-24 lab：caddy 2.8.4 預設不支援；caddy 2.11.9 預設、寫死、套用片段三案"
+summary = "Caddy 2.10 起以 Go 1.24 建置，預設提供 X25519MLKEM768。"
+requires = "Caddy 2.10 以上（`caddy version`）"
+steps = [
+  "`caddy version` 確認版本，低於 2.10 直接升級。",
+  "檢查 Caddyfile 的 `tls { curves ... }` 或 JSON 設定的 `curves`，若有寫死，加入 x25519mlkem768。",
+]
+snippet = '''
+example.com {
+    tls {
+        curves x25519mlkem768 x25519 secp256r1
+    }
+}
+'''
+pitfalls = ["一般情況不需要寫 curves，寫了反而要自己維護清單。"]
+verify = "pqc-doctor scan <host>"
+sources = ["https://caddyserver.com/docs/caddyfile/directives/tls"]

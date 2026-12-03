@@ -1,0 +1,17 @@
+id = "cloudflare"
+name = "Cloudflare（CDN 前端）"
+detect = ["cloudflare"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-23 cyberq.tw 實測（ExtraHop 文章）"
+summary = "Cloudflare 邊緣對訪客預設協商 X25519MLKEM768，不需設定。要處理的是 Cloudflare 回源到原站這一段。"
+requires = ""
+steps = [
+  "訪客到邊緣這一段已支援，不需動作。",
+  "用本工具直接掃描原站 IP（帶正確 SNI）確認原站狀態，原站不支援時依原站軟體處理。",
+  "原站若只接受 Cloudflare IP，掃描要在允許的網段執行，或在原站本機以 127.0.0.1 測。",
+]
+snippet = ""
+pitfalls = ["掃網域名稱只會得到邊緣結果，不能代表原站。"]
+verify = "pqc-doctor scan <origin-ip>:443 --sni <host>"
+sources = ["https://developers.cloudflare.com/ssl/post-quantum-cryptography/"]

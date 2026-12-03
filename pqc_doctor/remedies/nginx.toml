@@ -1,0 +1,25 @@
+id = "nginx"
+name = "nginx"
+detect = ["nginx", "openresty"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-24 lab：nginx:alpine（OpenSSL 3.5.9）預設、寫死、套用片段三案；Ubuntu 24.04 套件版預設不支援且片段使 nginx -t 失敗"
+summary = "nginx 本身不實作金鑰交換，是否支援 ML-KEM 取決於連結的 TLS 函式庫：OpenSSL 3.5 以上（或 BoringSSL、AWS-LC）。ssl_ecdh_curve 預設 auto 會沿用函式庫預設清單。"
+requires = "nginx 連結 OpenSSL 3.5 以上；用 `nginx -V 2>&1 | grep -i openssl` 確認 built with 與 running with 兩個版本"
+steps = [
+  "確認 `nginx -V` 顯示的 OpenSSL 版本。3.0 到 3.4 都不支援 ML-KEM，必須換用連結 OpenSSL 3.5 的套件或作業系統（例如 Debian 13、Alpine 3.22 以上）。",
+  "搜尋設定裡的 `ssl_ecdh_curve`。Mozilla 設定產生器等範本常寫死 `X25519:prime256v1:secp384r1`，會蓋掉函式庫預設，要把 X25519MLKEM768 加在最前面，或刪掉這行改回 auto。",
+  "確認 `ssl_protocols` 包含 TLSv1.3。",
+  "`nginx -t` 後 reload，再用本工具重測。",
+]
+snippet = '''
+# http 或 server 區塊
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
+'''
+pitfalls = [
+  "OpenSSL 3.0 不認得 X25519MLKEM768 這個名稱，`nginx -t` 會失敗；先升函式庫再改設定。",
+  "前面有 CDN、負載平衡器或 TLS 檢測設備時，訪客實際握手的是前端設備，原站要另外測。",
+]
+verify = "pqc-doctor scan <host>"
+sources = ["https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve"]

@@ -1,0 +1,22 @@
+[project]
+name = "pqc-doctor"
+version = "0.1.0"
+description = "TLS／SSH 後量子金鑰交換檢測與修補建議"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/cyberqtw/pqc-doctor"
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.0"]
+
+[project.scripts]
+pqc-doctor = "pqc_doctor.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["pqc_doctor*"]
+
+[tool.setuptools.package-data]
+"pqc_doctor.remedies" = ["*.toml"]

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "pqc-doctor": {
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "pqc-doctor:dev", "mcp"]
+    }
+  }
+}

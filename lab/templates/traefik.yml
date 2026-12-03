@@ -1,0 +1,22 @@
+tls:
+  stores:
+    default:
+      defaultCertificate:
+        certFile: /certs/server.crt
+        keyFile: /certs/server.key
+  options:
+    default:
+      minVersion: VersionTLS12
+      @INCLUDE@
+http:
+  routers:
+    r:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [websecure]
+      service: s
+      tls: {}
+  services:
+    s:
+      loadBalancer:
+        servers:
+          - url: "http://127.0.0.1:1"

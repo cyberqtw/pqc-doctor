@@ -1,0 +1,21 @@
+id = "apache"
+name = "Apache httpd（mod_ssl）"
+detect = ["apache"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-24 lab：httpd:2.4（Debian 13，OpenSSL 3.5.7）預設、寫死、套用片段三案；Ubuntu 24.04 套件版預設不支援"
+summary = "mod_ssl 沿用 OpenSSL 的群組預設。連結 OpenSSL 3.5 以上且沒有自訂群組時預設就會協商 X25519MLKEM768。"
+requires = "httpd 連結 OpenSSL 3.5 以上；用 `httpd -V` 或啟動記錄中的 `mod_ssl ... OpenSSL/x.y.z` 確認"
+steps = [
+  "確認 mod_ssl 執行時的 OpenSSL 版本（錯誤記錄啟動訊息會列出）。",
+  "搜尋 `SSLOpenSSLConfCmd Curves` 或 `SSLOpenSSLConfCmd Groups`，若有寫死傳統曲線，把 X25519MLKEM768 加在最前面。",
+  "確認 `SSLProtocol` 沒有排除 TLSv1.3。",
+  "`apachectl configtest` 不會檢查群組名稱是否有效，先在測試機或備援節點實際啟動確認，再 graceful 重啟正式機並重測。",
+]
+snippet = '''
+SSLProtocol -all +TLSv1.2 +TLSv1.3
+SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1
+'''
+pitfalls = ["Ubuntu 24.04（OpenSSL 3.0）上加這行時 `apachectl configtest` 仍回 Syntax OK，但啟動時 mod_ssl 報 `group 'X25519MLKEM768' cannot be set` 並結束；reload 會讓服務停掉，務必先升函式庫。", "Ubuntu 24.04、Debian 12、RHEL 9 的系統 OpenSSL 是 3.0 系列，套件版 httpd 無法支援，需要升級作業系統或改用前端代理。"]
+verify = "pqc-doctor scan <host>"
+sources = ["https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslopensslconfcmd"]

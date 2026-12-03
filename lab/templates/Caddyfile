@@ -1,0 +1,8 @@
+{
+    admin off
+    auto_https disable_redirects
+}
+https://lab.test:8443 {
+    tls /certs/server.crt /certs/server.key @INCLUDE@
+    respond "ok"
+}

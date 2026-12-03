@@ -1,0 +1,25 @@
+id = "iis"
+name = "IIS／Windows Schannel"
+detect = ["iis", "aspnet"]
+protocol = "tls"
+verified = false
+verified_on = ""
+summary = "IIS 使用 Windows 的 Schannel。依微軟資料，Windows Server 2025 與 Windows 11 24H2 以上在 2026 年 7 月更新後支援混合 ML-KEM，但預設不啟用，需要把 X25519_MLKEM768 加到 TLS 群組清單第一位。尚未在 lab 實測。"
+requires = "Windows Server 2025（微軟 FAQ 提到 KB5099536、組建 26100.33158 以上）；TLS 1.3"
+steps = [
+  "確認作業系統版本與已安裝的累積更新。Windows Server 2022 以前沒有對應功能。",
+  "以系統管理員 PowerShell 執行 `Get-TlsEccCurve` 查看目前清單。",
+  "`Enable-TlsEccCurve -Name X25519_MLKEM768 -Position 0` 加入並排第一位，重新開機後重測。",
+  "若網域群組原則有設定 ECC 曲線順序，群組原則會覆蓋本機設定，要改 GPO。",
+]
+snippet = '''
+# 系統管理員 PowerShell（Windows Server 2025）
+Get-TlsEccCurve
+Enable-TlsEccCurve -Name X25519_MLKEM768 -Position 0
+'''
+pitfalls = ["群組原則的 ECC 曲線順序會覆蓋這個設定。", "憑證仍是傳統 RSA／ECDSA，微軟表示這是設計上的預期。"]
+verify = "pqc-doctor scan <host>"
+sources = [
+  "https://learn.microsoft.com/en-us/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later",
+  "https://techcommunity.microsoft.com/blog/post-quantum-crypto-tech-blog/windows-tls-1-3-and-post-quantum-crypto-faq/4556389",
+]

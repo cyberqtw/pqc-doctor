@@ -1,0 +1,22 @@
+id = "go"
+name = "Go 程式（Traefik、Portainer 等）"
+detect = ["traefik", "portainer", "go"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-24 lab：traefik 3.1.7（Go 1.23）預設不支援；traefik 3.8.0（Go 1.27）預設、寫死 curvePreferences、套用片段三案"
+summary = "Go 1.24 起 crypto/tls 預設提供 X25519MLKEM768。以 Go 寫的服務只要用 1.24 以上重新建置，且程式沒有自訂 CurvePreferences，就會支援。"
+requires = "執行檔以 Go 1.24 以上建置（`go version -m <binary>` 可查）"
+steps = [
+  "用 `go version -m <binary>` 或廠商版本說明確認建置用的 Go 版本。",
+  "程式若設定了 tls.Config.CurvePreferences，要把 tls.X25519MLKEM768 加進去。",
+  "Traefik 的 TLS options 若設定 curvePreferences，同樣要加入 X25519MLKEM768。",
+]
+snippet = '''
+// Go
+cfg := &tls.Config{
+    CurvePreferences: []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256},
+}
+'''
+pitfalls = ["GODEBUG=tlsmlkem=0 會關閉 ML-KEM，檢查容器環境變數。"]
+verify = "pqc-doctor scan <host>"
+sources = ["https://go.dev/doc/go1.24#cryptotlspkgcryptotls"]

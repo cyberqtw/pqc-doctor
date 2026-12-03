@@ -1,0 +1,21 @@
+id = "openssh"
+name = "OpenSSH 伺服器"
+detect = ["openssh"]
+protocol = "ssh"
+verified = true
+verified_on = "2026-11-24 lab：Ubuntu 24.04 OpenSSH 9.6 只有 sntrup761 且 mlkem 設定被 sshd -t 拒絕；Alpine 3.21 OpenSSH 9.9 有 mlkem 但伺服器清單 sntrup 在前，套用片段後 mlkem 第一；Alpine 3.24 OpenSSH 10.3 預設 mlkem 第一"
+summary = "OpenSSH 9.0 起預設 sntrup761x25519（非 NIST 標準），9.9 加入 mlkem768x25519-sha256，10.0 起改為預設。"
+requires = "符合 FIPS 203 需要 OpenSSH 9.9 以上"
+steps = [
+  "`ssh -V` 或本工具的 banner 確認版本。Ubuntu 24.04 是 9.6，只有 sntrup761x25519。",
+  "9.9 以上若 KexAlgorithms 有自訂清單，把 mlkem768x25519-sha256 放第一位。",
+  "低於 9.9 需要升級作業系統或 OpenSSH 套件；在那之前 sntrup761x25519 仍提供後量子保護。",
+  "`sshd -t` 檢查設定後重新載入，保留一個已登入的工作階段以防鎖在門外。",
+]
+snippet = '''
+# /etc/ssh/sshd_config.d/50-pqc.conf
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve25519-sha256,curve25519-sha256@libssh.org
+'''
+pitfalls = ["OpenSSH 9.9 雖然支援 mlkem768x25519-sha256，預設仍把 sntrup761 排在前面，9.9 用戶端連線會協商 sntrup761；要符合 FIPS 203 需套用片段或升到 10.0 以上。", "改 KexAlgorithms 前先確認所有用戶端（含自動化帳號、備份軟體）支援清單中的至少一項。"]
+verify = "pqc-doctor ssh <host>"
+sources = ["https://www.openssh.com/txt/release-9.9", "https://www.openssh.com/txt/release-10.0"]

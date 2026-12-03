@@ -1,0 +1,13 @@
+# 公開參考目標（label host port sni）。2026-11-23 實測結果見 README。
+ref-cyberq-cloudflare cyberq.tw 443 cyberq.tw
+ref-google www.google.com 443 www.google.com
+ref-github github.com 443 github.com
+ref-microsoft-login login.microsoftonline.com 443 login.microsoftonline.com
+ref-anthropic-api api.anthropic.com 443 api.anthropic.com
+ref-openai-api api.openai.com 443 api.openai.com
+ref-aws-s3 s3.amazonaws.com 443 s3.amazonaws.com
+ref-apple www.apple.com 443 www.apple.com
+ref-huggingface huggingface.co 443 huggingface.co
+ref-gov-tw www.gov.tw 443 www.gov.tw
+ref-tw-ca www.twca.com.tw 443 www.twca.com.tw
+ref-tw-bank www.esunbank.com 443 www.esunbank.com

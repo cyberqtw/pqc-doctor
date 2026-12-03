@@ -1,0 +1,23 @@
+id = "nodejs"
+name = "Node.js（https、tls 模組）"
+detect = ["nodejs", "express"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-24 lab：node 20.20.2（OpenSSL 3.0.19）預設不支援；node 24.22.3（OpenSSL 3.5.9）預設、寫死 ecdhCurve、套用片段三案。另確認 node 22.23.5 與 26.13.1 內建 OpenSSL 3.5.9"
+summary = "Node.js 內建 OpenSSL。Node 22（新版）、24、26 內建 OpenSSL 3.5，ecdhCurve 預設 auto 時就會協商 X25519MLKEM768；Node 20 內建 OpenSSL 3.0，不支援。"
+requires = "`node -p process.versions.openssl` 為 3.5 以上"
+steps = [
+  "`node -p process.versions.openssl` 確認內建 OpenSSL 版本；Node 20 已結束支援，升到 22 或 24 LTS。",
+  "搜尋程式與設定中的 `ecdhCurve`、`tls.DEFAULT_ECDH_CURVE`。寫死傳統曲線會失去 ML-KEM，改為 auto 或把 X25519MLKEM768 放第一位。",
+  "前面若有 nginx 或負載平衡器終結 TLS，Node 本身的設定不影響訪客，改查前端。",
+]
+snippet = '''
+// https.createServer / tls.createServer 選項
+const opts = {
+  key, cert,
+  ecdhCurve: 'X25519MLKEM768:X25519:P-256',
+};
+'''
+pitfalls = ["Node 的 ecdhCurve 直接交給 OpenSSL；在 Node 20（OpenSSL 3.0）寫 X25519MLKEM768 會在建立伺服器時丟出錯誤。"]
+verify = "pqc-doctor scan <host>"
+sources = ["https://nodejs.org/api/tls.html#tlscreatesecurecontextoptions"]

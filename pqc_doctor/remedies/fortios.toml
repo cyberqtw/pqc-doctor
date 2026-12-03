@@ -1,0 +1,16 @@
+id = "fortios"
+name = "FortiGate（FortiOS 管理介面與 SSL VPN）"
+detect = ["fortios"]
+protocol = "tls"
+verified = true
+verified_on = "2026-11-23 FortiOS 7.6.8 管理介面實測（ExtraHop 文章）"
+summary = "FortiOS 7.6.8 管理介面預設協商 X25519MLKEM768。較舊版本請依原廠版本說明升級。"
+requires = "FortiOS 7.6.8（實測版本）"
+steps = [
+  "確認韌體版本，升級前先備份設定。",
+  "SSL 檢測（deep inspection）政策的兩段握手要分別測：用戶端到 FortiGate、FortiGate 到外部伺服器。",
+]
+snippet = ""
+pitfalls = ["中介設備常是最晚支援 ML-KEM 的一環；對外連線經過 deep inspection 時，外部伺服器看到的是 FortiGate 的 ClientHello。"]
+verify = "pqc-doctor scan <fortigate-ip>:<admin-port>"
+sources = ["https://docs.fortinet.com/product/fortigate/7.6"]

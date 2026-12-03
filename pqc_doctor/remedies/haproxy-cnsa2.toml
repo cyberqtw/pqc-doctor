@@ -17,3 +17,14 @@ global
 pitfalls = ["CNSA 2.0 另外要求 ML-DSA-87 憑證，公開 CA 目前無法提供。"]
 verify = "pqc-doctor scan <host> --profile cnsa2"
 sources = ["https://docs.haproxy.org/3.4/configuration.html#ssl-default-bind-curves"]
+
+[en]
+name = "HAProxy: CNSA 2.0 (ML-KEM-1024)"
+verified_on = "2026-12-03 lab: haproxy:lts 3.4.8 (OpenSSL 3.5.7) does not accept ML-KEM-1024 by default; after applying the snippet it negotiates SecP384r1MLKEM1024"
+summary = "HAProxy passes the curves list to OpenSSL, and the default does not include ML-KEM-1024, so it must be added explicitly."
+requires = "HAProxy linked against OpenSSL 3.5 or later (or AWS-LC with ML-KEM-1024 support)"
+steps = [
+  "In the global section (or the curves parameter of an individual bind), put SecP384r1MLKEM1024 first.",
+  "Check with `haproxy -c -f`, reload, then retest with `pqc-doctor scan <host> --profile cnsa2`.",
+]
+pitfalls = ["CNSA 2.0 also requires an ML-DSA-87 certificate, which public CAs cannot currently provide."]

@@ -3,7 +3,7 @@
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.3.0（新增公開模式 `serve --public`）。授權 Apache-2.0。
+狀態：v0.3.1（公開模式中英雙語）。授權 Apache-2.0。
 
 網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫與本機報告檢視器，不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
 
@@ -62,6 +62,7 @@ claude --mcp-config lab/mcp.json
 | 排除名單 | `--exclude-file`，每行一個網域，含子網域；每次請求重新讀取 |
 | 開關 | `--kill-file` 指定的檔案存在時回 503 |
 | 稽核紀錄 | `--audit-dir`，每天一個 JSONL（時間、來源 IP、網域、設定檔、狀態碼、原因或結果），保存 `--retention-days` 天（預設 30） |
+| 語言 | 依瀏覽器 Accept-Language：中文（繁體、簡體）顯示繁體中文，其他語言一律英文；頁面右上角可切換（`?lang=zh`、`?lang=en`）。報告、錯誤訊息與修補建議都有英文版（修補知識庫各條目的 `[en]` 表格） |
 | 其他 | 只接受 POST 表單；`--base-path /pqc` 可掛在子路徑；條款與隱私說明在 `/terms`，聯絡方式由 `--contact` 設定；HTTP 請求的 User-Agent 為 `pqc-doctor/<版本> (+https://github.com/cyberqtw/pqc-doctor)` |
 
 ```bash

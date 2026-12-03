@@ -21,3 +21,18 @@ pitfalls = [
 ]
 verify = "pqc-doctor scan <host> --profile cnsa2"
 sources = ["https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve", "https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF"]
+
+[en]
+name = "nginx: CNSA 2.0 (ML-KEM-1024)"
+verified_on = "2026-12-03 lab: nginx:alpine (OpenSSL 3.5.9) does not accept a handshake that offers only SecP384r1MLKEM1024/MLKEM1024 by default; after applying the snippet it negotiates SecP384r1MLKEM1024"
+summary = "The OpenSSL 3.5 default groups do not include ML-KEM-1024. CNSA 2.0 requires ML-KEM-1024, so SecP384r1MLKEM1024 must be added explicitly in ssl_ecdh_curve."
+requires = "nginx linked against OpenSSL 3.5 or later"
+steps = [
+  "Put SecP384r1MLKEM1024 first in ssl_ecdh_curve, and keep X25519MLKEM768 and the traditional groups after it for ordinary clients.",
+  "Confirm ssl_protocols includes TLSv1.3. TLS_AES_256_GCM_SHA384 for TLS 1.3 is enabled by default in OpenSSL.",
+  "Run `nginx -t`, reload, then retest with `pqc-doctor scan <host> --profile cnsa2`.",
+]
+pitfalls = [
+  "In the lab, after applying the snippet, OpenSSL 3.5 default clients still negotiate X25519MLKEM768, so ordinary clients are not affected.",
+  "CNSA 2.0 also requires an ML-DSA-87 certificate, which public CAs cannot currently provide; a compliant key exchange does not mean overall compliance.",
+]

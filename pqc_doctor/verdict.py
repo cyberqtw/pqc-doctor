@@ -29,8 +29,12 @@ CNSA2_LABEL = {
 NSA_NOTE = "NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。"
 
 
-def _f(level, code, msg):
-    return {"level": level, "code": code, "msg": msg}
+def _f(level, code, msg, **args):
+    """args 是訊息裡的變動值，給其他語言的輸出重新組句（見 i18n.py）。"""
+    f = {"level": level, "code": code, "msg": msg}
+    if args:
+        f["args"] = args
+    return f
 
 
 def _cn(subject):
@@ -49,7 +53,7 @@ def tls(r, fp=None):
     any_ok = any(x.get("ok") for x in (d, p, c, h))
     if not any_ok:
         err = d.get("error") or c.get("error")
-        fs = [_f("info", "unreachable", f"四種模式都無法握手：{err}")]
+        fs = [_f("info", "unreachable", f"四種模式都無法握手：{err}", err=str(err))]
         if not r.get("sni"):
             fs.append(_f("info", "no_sni", "以 IP 掃描且沒有帶 SNI。部分伺服器（例如 Caddy、多站台的 nginx）沒有 SNI 會直接回 internal error，請把網域名稱填進 SNI 再試。"))
         return {"kex": "unreachable", "kex_label": KEX_LABEL["unreachable"], "protocol_floor": None,
@@ -76,7 +80,7 @@ def tls(r, fp=None):
     if kex == "pqc_not_preferred":
         findings.append(_f("medium", "not_preferred", "只提供 ML-KEM 時可以握手，但用戶端同時提供傳統群組時伺服器選了傳統群組。檢查伺服器端群組優先順序設定。"))
     if kex == "pqc_supported":
-        findings.append(_f("info", "default_failed", f"預設模式握手失敗（{d.get('error')}），但只提供 ML-KEM 時可以握手。多半是暫時性錯誤，請重測確認伺服器偏好。"))
+        findings.append(_f("info", "default_failed", f"預設模式握手失敗（{d.get('error')}），但只提供 ML-KEM 時可以握手。多半是暫時性錯誤，請重測確認伺服器偏好。", err=str(d.get("error"))))
     if kex == "draft_kyber":
         findings.append(_f("medium", "draft_kyber", "協商到 Kyber 草案群組（0x6399），不是 FIPS 203 ML-KEM，用戶端陸續移除支援。"))
 
@@ -112,11 +116,12 @@ def tls(r, fp=None):
             non_cnsa.append(f"憑證 {desc}（{reason}）")
             findings.append(_f("medium", "cert_non_cnsa",
                                f"憑證公鑰是 {desc}，屬 CNSA 1.0 與 2.0 都未核准的演算法（{reason}）。{NSA_NOTE}"
-                               f"公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。{cdn}"))
+                               f"公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。{cdn}",
+                               desc=desc, reason=reason, cdn=bool(cdn)))
         elif cls == cnsa.TRANSITIONAL:
-            findings.append(_f("info", "cert_transitional", f"憑證公鑰是 {desc}，屬 CNSA 1.0 允許的過渡選項，長期仍需改用 ML-DSA。{cdn}"))
+            findings.append(_f("info", "cert_transitional", f"憑證公鑰是 {desc}，屬 CNSA 1.0 允許的過渡選項，長期仍需改用 ML-DSA。{cdn}", desc=desc, cdn=bool(cdn)))
         if cert.get("key_alg") == "RSA" and (cert.get("key_bits") or 0) < 2048:
-            findings.append(_f("high", "weak_rsa", f"RSA 金鑰只有 {cert.get('key_bits')} bit。"))
+            findings.append(_f("high", "weak_rsa", f"RSA 金鑰只有 {cert.get('key_bits')} bit。", bits=cert.get("key_bits")))
 
     chain = []
     for ci in r.get("chain") or []:
@@ -127,7 +132,8 @@ def tls(r, fp=None):
         non_cnsa += [f"上層憑證 {x['cn']} {x['desc']}（{x['reason']}）" for x in flagged_chain]
         findings.append(_f("info", "chain_non_cnsa",
                            "伺服器送出的上層憑證（中繼或根）含非 CNSA 金鑰：" + "、".join(f"{x['cn']}（{x['desc']}）" for x in flagged_chain)
-                           + "。公開 CA 的憑證鏈由 CA 決定；私有 PKI 應以 RSA 3072 或 P-384 以上重新簽發。"))
+                           + "。公開 CA 的憑證鏈由 CA 決定；私有 PKI 應以 RSA 3072 或 P-384 以上重新簽發。",
+                           chain=[[x["cn"], x["desc"]] for x in flagged_chain]))
 
     # TLS 1.2 有限體 DHE
     dhe = None
@@ -136,10 +142,10 @@ def tls(r, fp=None):
         dhe = dm.get("group") or "DH"
         bits = cnsa.dh_bits(dhe)
         if bits and bits < 2048:
-            findings.append(_f("high", "legacy_dhe_weak", f"TLS 1.2 仍接受 {bits} 位元的有限體 DHE。請從加密套件清單移除 DHE。"))
+            findings.append(_f("high", "legacy_dhe_weak", f"TLS 1.2 仍接受 {bits} 位元的有限體 DHE。請從加密套件清單移除 DHE。", bits=bits))
             non_cnsa.append(f"TLS 1.2 DHE {bits} 位元（已淘汰的 Diffie-Hellman 群組）")
         elif not bits or bits < 3072:
-            findings.append(_f("medium", "legacy_dhe", f"TLS 1.2 仍接受有限體 DHE（{dhe}），屬 NSA 公告舉例的已淘汰 Diffie-Hellman 群組。用戶端很少需要，建議從加密套件清單移除。"))
+            findings.append(_f("medium", "legacy_dhe", f"TLS 1.2 仍接受有限體 DHE（{dhe}），屬 NSA 公告舉例的已淘汰 Diffie-Hellman 群組。用戶端很少需要，建議從加密套件清單移除。", dhe=dhe))
             non_cnsa.append(f"TLS 1.2 DHE {dhe}（已淘汰的 Diffie-Hellman 群組）")
 
     if fp and fp.get("behind_cdn"):
@@ -174,9 +180,9 @@ def _cnsa2_tls(m, cert, findings):
     if not cipher_ok:
         findings.append(_f("medium", "cnsa2_cipher", "CNSA 2.0 要求 AES-256：只提供 TLS 1.3 的 TLS_AES_256_GCM_SHA384 時無法握手。"))
     if cert_state == "cnsa1":
-        findings.append(_f("info", "cnsa2_cert_cnsa1", f"憑證 {desc} 屬 CNSA 1.0 過渡演算法；CNSA 2.0 要求 ML-DSA-87。"))
+        findings.append(_f("info", "cnsa2_cert_cnsa1", f"憑證 {desc} 屬 CNSA 1.0 過渡演算法；CNSA 2.0 要求 ML-DSA-87。", desc=desc))
     elif cert_state == "no" and level:
-        findings.append(_f("medium", "cnsa2_cert", f"憑證 {desc} 是 ML-DSA，但 CNSA 2.0 要求 ML-DSA-87。"))
+        findings.append(_f("medium", "cnsa2_cert", f"憑證 {desc} 是 ML-DSA，但 CNSA 2.0 要求 ML-DSA-87。", desc=desc))
 
     status = "compliant" if (kex_ok and cipher_ok and cert_state == "cnsa2") else (
         "kex_ready" if (kex_ok and cipher_ok and cert_state == "cnsa1") else "not_ready")

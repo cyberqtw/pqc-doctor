@@ -19,3 +19,14 @@ const opts = {
 pitfalls = ["Node 20 內建 OpenSSL 3.0，不認得這些名稱，啟動會失敗。"]
 verify = "pqc-doctor scan <host> --profile cnsa2"
 sources = ["https://nodejs.org/api/tls.html#tlscreatesecurecontextoptions"]
+
+[en]
+name = "Node.js: CNSA 2.0 (ML-KEM-1024)"
+verified_on = "2026-12-03 lab: node 24.22.3 (OpenSSL 3.5.9) does not accept ML-KEM-1024 by default; after applying the snippet with ecdhCurve it negotiates SecP384r1MLKEM1024"
+summary = "The default groups of the OpenSSL 3.5 bundled with Node.js do not include ML-KEM-1024; add it explicitly in ecdhCurve."
+requires = "Node 22 (recent releases), 24, 26 (bundled OpenSSL 3.5)"
+steps = [
+  "Add ecdhCurve to the options of https.createServer or tls.createServer, with SecP384r1MLKEM1024 first.",
+  "After restarting, retest with `pqc-doctor scan <host> --profile cnsa2`.",
+]
+pitfalls = ["Node 20 bundles OpenSSL 3.0, which does not recognize these names, and startup fails."]

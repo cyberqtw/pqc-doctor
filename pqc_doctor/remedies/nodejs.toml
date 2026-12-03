@@ -21,3 +21,22 @@ const opts = {
 pitfalls = ["Node 的 ecdhCurve 直接交給 OpenSSL；在 Node 20（OpenSSL 3.0）寫 X25519MLKEM768 會在建立伺服器時丟出錯誤。"]
 verify = "pqc-doctor scan <host>"
 sources = ["https://nodejs.org/api/tls.html#tlscreatesecurecontextoptions"]
+
+[en]
+name = "Node.js (https and tls modules)"
+verified_on = "2026-11-24 lab: node 20.20.2 (OpenSSL 3.0.19) does not support it by default; node 24.22.3 (OpenSSL 3.5.9), three cases: default, hard-coded ecdhCurve, snippet applied. Also confirmed that node 22.23.5 and 26.13.1 bundle OpenSSL 3.5.9"
+summary = "Node.js bundles OpenSSL. Node 22 (recent releases), 24 and 26 bundle OpenSSL 3.5 and negotiate X25519MLKEM768 when ecdhCurve is the default auto; Node 20 bundles OpenSSL 3.0 and does not support it."
+requires = "`node -p process.versions.openssl` shows 3.5 or later"
+steps = [
+  "Check the bundled OpenSSL version with `node -p process.versions.openssl`; Node 20 has reached end of support, so upgrade to 22 or 24 LTS.",
+  "Search the code and configuration for `ecdhCurve` and `tls.DEFAULT_ECDH_CURVE`. Hard-coding traditional curves loses ML-KEM; change it to auto or put X25519MLKEM768 first.",
+  "If nginx or a load balancer in front terminates TLS, Node's own settings do not affect visitors; check the front end instead.",
+]
+snippet = '''
+// https.createServer / tls.createServer options
+const opts = {
+  key, cert,
+  ecdhCurve: 'X25519MLKEM768:X25519:P-256',
+};
+'''
+pitfalls = ["Node passes ecdhCurve straight to OpenSSL; writing X25519MLKEM768 on Node 20 (OpenSSL 3.0) throws an error when the server is created."]

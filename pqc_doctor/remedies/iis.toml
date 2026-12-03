@@ -23,3 +23,21 @@ sources = [
   "https://learn.microsoft.com/en-us/windows/win32/secauthn/tls-supported-groups-in-windows-11-24h2-and-later",
   "https://techcommunity.microsoft.com/blog/post-quantum-crypto-tech-blog/windows-tls-1-3-and-post-quantum-crypto-faq/4556389",
 ]
+
+[en]
+name = "IIS / Windows Schannel"
+verified_on = ""
+summary = "IIS uses Windows Schannel. According to Microsoft, Windows Server 2025 and Windows 11 24H2 or later support hybrid ML-KEM after the July 2026 update, but it is not enabled by default; X25519_MLKEM768 must be added first in the TLS group list. Not yet tested in the lab."
+requires = "Windows Server 2025 (the Microsoft FAQ mentions KB5099536, build 26100.33158 or later); TLS 1.3"
+steps = [
+  "Confirm the operating system version and the installed cumulative updates. Windows Server 2022 and earlier do not have the feature.",
+  "Run `Get-TlsEccCurve` in an administrator PowerShell to view the current list.",
+  "Add it at the first position with `Enable-TlsEccCurve -Name X25519_MLKEM768 -Position 0`, reboot, then retest.",
+  "If domain Group Policy sets the ECC curve order, Group Policy overrides the local setting, so change the GPO.",
+]
+snippet = '''
+# Administrator PowerShell (Windows Server 2025)
+Get-TlsEccCurve
+Enable-TlsEccCurve -Name X25519_MLKEM768 -Position 0
+'''
+pitfalls = ["The Group Policy ECC curve order overrides this setting.", "Certificates are still traditional RSA/ECDSA; Microsoft says this is expected by design."]

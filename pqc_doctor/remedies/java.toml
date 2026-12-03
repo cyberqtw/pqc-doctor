@@ -21,3 +21,22 @@ pitfalls = [
 ]
 verify = "pqc-doctor scan <host>"
 sources = ["https://openjdk.org/jeps/527", "https://inside.java/2026/02/17/tls-post-quantum-hybrid-key-exchange/"]
+
+[en]
+name = "Java (JSSE: Tomcat, Jetty, Spring Boot embedded servers and others)"
+verified_on = "2026-11-24 lab: Temurin 21.0.13 and 25.0.1 to 25.0.4 do not support it by default; 25.0.5 and later and 27.0.1 support it by default; on 27, two cases: hard-coded jdk.tls.namedGroups, snippet applied"
+summary = "Hybrid ML-KEM in JSSE (JEP 527) was added in JDK 27 and backported to JDK 25.0.5 (the October 2026 regular update). X25519MLKEM768 is first in the default list. JDK 21 LTS, up to 21.0.13, does not support it yet."
+requires = "JDK 25.0.5 or later, or JDK 27 or later (`java -version`)"
+steps = [
+  "Check the version with `java -version`. For JDK 25, upgrading to 25.0.5 or later is enough; JDK 21 and earlier need to move to 25 LTS.",
+  "Search the startup options and the code for `jdk.tls.namedGroups` and `SSLParameters.setNamedGroups`; hard-coding traditional groups loses ML-KEM.",
+  "If Tomcat uses OpenSSL (APR/tcnative or the FFM OpenSSL implementation), TLS is handled by OpenSSL, so judge by the OpenSSL version instead.",
+]
+snippet = '''
+# JVM option (when a custom list is needed)
+-Djdk.tls.namedGroups=X25519MLKEM768,x25519,secp256r1,secp384r1
+'''
+pitfalls = [
+  "Before 25.0.4, adding a jdk.tls.namedGroups that contains X25519MLKEM768 does not raise an error; unknown groups are silently ignored, so it looks as if the setting worked but there is no ML-KEM in practice.",
+  "Container images often pin an old JDK minor version; confirm the version actually running, not the major version number in the Dockerfile.",
+]

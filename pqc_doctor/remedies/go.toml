@@ -20,3 +20,15 @@ cfg := &tls.Config{
 pitfalls = ["GODEBUG=tlsmlkem=0 會關閉 ML-KEM，檢查容器環境變數。"]
 verify = "pqc-doctor scan <host>"
 sources = ["https://go.dev/doc/go1.24#cryptotlspkgcryptotls"]
+
+[en]
+name = "Go programs (Traefik, Portainer and others)"
+verified_on = "2026-11-24 lab: traefik 3.1.7 (Go 1.23) does not support it by default; traefik 3.8.0 (Go 1.27), three cases: default, hard-coded curvePreferences, snippet applied"
+summary = "Since Go 1.24, crypto/tls offers X25519MLKEM768 by default. A service written in Go supports it as long as it is rebuilt with Go 1.24 or later and the program does not set a custom CurvePreferences."
+requires = "Binary built with Go 1.24 or later (check with `go version -m <binary>`)"
+steps = [
+  "Confirm the Go version used to build with `go version -m <binary>` or the vendor release notes.",
+  "If the program sets tls.Config.CurvePreferences, add tls.X25519MLKEM768 to it.",
+  "If Traefik's TLS options set curvePreferences, add X25519MLKEM768 there as well.",
+]
+pitfalls = ["GODEBUG=tlsmlkem=0 disables ML-KEM; check the container environment variables."]

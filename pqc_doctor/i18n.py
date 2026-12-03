@@ -1,0 +1,149 @@
+"""公開模式的語言選擇與英文字串。
+
+規則：網址參數 lang=zh／en 優先；否則看 Accept-Language 第一順位，中文（繁體、簡體）顯示繁體中文，其他一律英文。
+報告的英文版由判定結果的代碼與 args 重新組句，不翻譯中文字串；沒有英文對應的項目退回中文原文。
+"""
+
+from . import cnsa
+
+LANGS = ("zh", "en")
+
+
+def pick(query_lang, accept_language):
+    if query_lang in LANGS:
+        return query_lang
+    best, best_q = None, -1.0
+    for i, part in enumerate((accept_language or "").split(",")[:20]):
+        tag, _, params = part.strip().partition(";")
+        tag = tag.strip().lower()
+        if not tag or tag == "*":
+            continue
+        q = 1.0
+        for p in params.split(";"):
+            k, _, v = p.strip().partition("=")
+            if k == "q":
+                try:
+                    q = float(v)
+                except ValueError:
+                    q = 0.0
+        if q > best_q:
+            best, best_q = tag, q
+    return "zh" if best and best_q > 0 and best.split("-")[0] == "zh" else "en"
+
+
+KEX = {
+    "pqc_default": "ML-KEM negotiated by default",
+    "pqc_not_preferred": "ML-KEM supported, but the server picks a classical group when the client also offers one",
+    "pqc_supported": "ML-KEM supported (default-mode handshake failed, preference unknown)",
+    "draft_kyber": "Only the deprecated Kyber draft group negotiated",
+    "no_pqc": "ML-KEM hybrid groups not supported",
+    "unreachable": "Handshake could not be completed",
+}
+
+CNSA2 = {
+    "compliant": "Compliant (ML-KEM-1024, AES-256, ML-DSA-87)",
+    "kex_ready": "Key exchange and cipher suite compliant; certificate is still a CNSA 1.0 transitional algorithm",
+    "not_ready": "Not compliant",
+}
+
+HRR = {"upgrade_via_hrr": "Sends HRR asking for ML-KEM", "mlkem_without_hrr": "Negotiates ML-KEM directly",
+       "inconclusive": "Inconclusive (handshake failed when offering only X25519 and ML-KEM)", "n/a": "N/A (TLS 1.2)",
+       "accepts_classical_share": "Accepts X25519 directly, no HRR", None: "-"}
+
+CLASS = {cnsa.PQC: "post-quantum", cnsa.TRANSITIONAL: "CNSA 1.0 transitional", cnsa.FLAGGED: "non-CNSA"}
+
+REASON = {
+    "P-384、P-521 以外的橢圓曲線": "elliptic curve other than P-384 or P-521",
+    "RSA 低於 3072 位元，不符 CNSA 1.0": "RSA below 3072 bits, not CNSA 1.0 compliant",
+    "EdDSA": "EdDSA", "DSA": "DSA", "未知演算法": "unknown algorithm",
+    "Kyber 草案群組": "Kyber draft group",
+    "已淘汰的 Diffie-Hellman 群組": "deprecated Diffie-Hellman group",
+    "Curve25519／Curve448 金鑰交換": "Curve25519/Curve448 key exchange",
+}
+
+LEVEL = {"high": "High", "medium": "Medium", "info": "Info"}
+
+NSA_NOTE = "The NSA December 2026 advisory asks organizations to inventory these items; this is a compliance classification, not a claim that the algorithm is broken."
+CDN_NOTE = " This is the CDN edge certificate; its key type is chosen by the CDN."
+
+FINDING = {
+    "unreachable": "No handshake succeeded in any of the four modes: {err}",
+    "no_sni": "Scanned by IP without SNI. Some servers (for example Caddy or multi-site nginx) return an internal error without SNI; put the domain name in SNI and try again.",
+    "tls12_floor": "The server only negotiates TLS 1.2. TLS 1.2 cannot carry hybrid ML-KEM groups; upgrade to TLS 1.3 first.",
+    "no_mlkem": "TLS 1.3 is enabled but X25519MLKEM768 is not accepted. Usually the TLS library is too old (before OpenSSL 3.5 or Go 1.24) or the group list is hard-coded. Hybrid key exchange groups are defined in RFC 10024.",
+    "not_preferred": "The handshake works when only ML-KEM is offered, but the server picks a classical group when the client offers both. Check the server-side group preference order.",
+    "default_failed": "The default-mode handshake failed ({err}), but it works when only ML-KEM is offered. This is usually transient; scan again to confirm the server's preference.",
+    "draft_kyber": "Negotiated the Kyber draft group (0x6399), which is not FIPS 203 ML-KEM. Clients are removing support for it.",
+    "no_hrr": "The server supports ML-KEM, but accepts X25519 directly when the client pre-sends only an X25519 share, without a HelloRetryRequest. Passive inventories that only look at client offers and the final result will wrongly conclude that PQC is rejected.",
+    "cert_non_cnsa": "The certificate public key is {desc}, an algorithm approved by neither CNSA 1.0 nor CNSA 2.0 ({reason_en}). " + NSA_NOTE
+                     + " Public CAs do not issue ML-DSA certificates yet; consider switching to a P-384 or RSA 3072 key and make sure it can be rotated quickly. For private PKI, evaluate ML-DSA.{cdn_en}",
+    "cert_transitional": "The certificate public key is {desc}, a transitional option allowed by CNSA 1.0; in the long term it still needs to move to ML-DSA.{cdn_en}",
+    "weak_rsa": "The RSA key is only {bits} bits.",
+    "chain_non_cnsa": "Upper certificates sent by the server (intermediate or root) use non-CNSA keys: {chain_en}. Public CA chains are decided by the CA; private PKI should reissue them with RSA 3072 or P-384 or stronger.",
+    "legacy_dhe_weak": "TLS 1.2 still accepts {bits}-bit finite-field DHE. Remove DHE from the cipher suite list.",
+    "legacy_dhe": "TLS 1.2 still accepts finite-field DHE ({dhe}), a deprecated Diffie-Hellman group named in the NSA advisory. Clients rarely need it; consider removing it from the cipher suite list.",
+    "behind_cdn": "The response comes from a CDN edge (Cloudflare). The result covers the visitor-to-edge leg; the CDN's connection back to the origin needs to be checked on the origin separately.",
+    "cnsa2_kex": "CNSA 2.0 requires ML-KEM-1024: the handshake fails when only SecP384r1MLKEM1024 and MLKEM1024 are offered. OpenSSL 3.5's default groups include neither, so they must be configured explicitly.",
+    "cnsa2_cipher": "CNSA 2.0 requires AES-256: the handshake fails when only TLS 1.3 TLS_AES_256_GCM_SHA384 is offered.",
+    "cnsa2_cert_cnsa1": "Certificate {desc} is a CNSA 1.0 transitional algorithm; CNSA 2.0 requires ML-DSA-87.",
+    "cnsa2_cert": "Certificate {desc} is ML-DSA, but CNSA 2.0 requires ML-DSA-87.",
+}
+
+NSA_FOOTER = ("Non-CNSA means an algorithm approved by neither CNSA 1.0 nor CNSA 2.0. The NSA advisory of 2026-12-02, "
+              "\"Immediate Actions to Push Toward Post-Quantum\", asks organizations to inventory such items, naming DSA, elliptic curves other than P-384 and P-521, "
+              "EdDSA, deprecated DH groups and pairing-based cryptography; RSA below 3072 bits is not named, but it is not CNSA 1.0 compliant either. "
+              "The classification only means the item needs to be inventoried and replaced over time; it does not mean the algorithm is broken.")
+SCOPE_NOTE = ("An active handshake shows only what was seen at scan time from the scanner's location. Origins behind a CDN or load balancer need to be scanned separately. "
+              "QUIC (HTTP/3) is out of scope.")
+
+
+def reason(r):
+    return REASON.get(r, r)
+
+
+def finding(f):
+    """英文訊息；沒有對應或缺少參數時退回原本的中文。"""
+    tpl = FINDING.get(f.get("code"))
+    if not tpl:
+        return f.get("msg", "")
+    a = dict(f.get("args") or {})
+    a["reason_en"] = reason(a.get("reason", ""))
+    a["cdn_en"] = CDN_NOTE if a.get("cdn") else ""
+    a["chain_en"] = ", ".join(f"{cn} ({desc})" for cn, desc in a.get("chain") or [])
+    try:
+        return tpl.format(**a)
+    except (KeyError, IndexError):
+        return f.get("msg", "")
+
+
+def non_cnsa(r):
+    """由盤點欄位重新組出英文的非 CNSA 項目。"""
+    v = r.get("verdict") or {}
+    inv = v.get("inventory") or {}
+    out = []
+    if r.get("type") == "tls":
+        g = inv.get("kex_negotiated")
+        cls, why = cnsa.tls_group(g)
+        if cls == cnsa.FLAGGED:
+            out.append(f"Key exchange {g} ({reason(why)})")
+        leaf = inv.get("leaf") or {}
+        if leaf.get("class") == cnsa.FLAGGED:
+            out.append(f"Certificate {leaf['desc']} ({reason(leaf.get('reason'))})")
+        for c in inv.get("chain") or []:
+            if c.get("class") == cnsa.FLAGGED:
+                out.append(f"Upper certificate {c['cn']} {c['desc']} ({reason(c.get('reason'))})")
+        dhe = inv.get("tls12_dhe")
+        if dhe:
+            bits = cnsa.dh_bits(dhe)
+            if bits and bits < 2048:
+                out.append(f"TLS 1.2 DHE {bits} bits (deprecated Diffie-Hellman group)")
+            elif not bits or bits < 3072:
+                out.append(f"TLS 1.2 DHE {dhe} (deprecated Diffie-Hellman group)")
+        return out
+    return list(inv.get("non_cnsa") or [])
+
+
+def remedy(rec):
+    """修補條目的英文版：[en] 表格覆蓋同名欄位，沒有就用原文。"""
+    en = rec.get("en") or {}
+    return {**rec, **{k: v for k, v in en.items() if v not in (None, "", [])}}

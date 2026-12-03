@@ -15,3 +15,15 @@ snippet = ""
 pitfalls = ["一般用途不需要 ML-KEM-1024；Caddy 2.10 以上預設的 X25519MLKEM768 已提供後量子金鑰交換。"]
 verify = "pqc-doctor scan <host> --profile cnsa2"
 sources = ["https://caddyserver.com/docs/caddyfile/directives/tls"]
+
+[en]
+name = "Caddy: CNSA 2.0 (ML-KEM-1024)"
+verified_on = "2026-12-03 lab: caddy 2.11.9 does not accept ML-KEM-1024 by default; setting secp384r1mlkem1024 in the tls curves returns Wrong curve name and Caddy fails to start"
+summary = "Caddy 2.11.9 cannot enable ML-KEM-1024 through the Caddyfile. To meet the CNSA 2.0 key exchange, put a supported reverse proxy in front or use another server."
+requires = ""
+steps = [
+  "Do not add secp384r1mlkem1024 to curves; 2.11.9 rejects the configuration and the service will not start.",
+  "When CNSA 2.0 is required, terminate TLS in front of Caddy with nginx, HAProxy or Traefik (Go 1.27 accepts ML-KEM-1024 by default).",
+  "Follow the Caddy release notes and switch back to direct configuration once the new curve name is supported.",
+]
+pitfalls = ["ML-KEM-1024 is not needed for general use; the X25519MLKEM768 that Caddy 2.10 and later offers by default already provides post-quantum key exchange."]

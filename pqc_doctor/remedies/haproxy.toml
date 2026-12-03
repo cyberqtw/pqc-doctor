@@ -19,3 +19,17 @@ global
 pitfalls = ["haproxy:lts 3.4 連結 OpenSSL 3.5 時不設 curves 就預設協商 X25519MLKEM768；寫了 `ssl-default-bind-curves X25519:P-256` 這類舊清單才會失去 PQC。", "HAProxy 不送 Server 標頭，指紋多半辨識不到，需要人工確認前端是 HAProxy。"]
 verify = "pqc-doctor scan <host>"
 sources = ["https://docs.haproxy.org/3.2/configuration.html#3.1-ssl-default-bind-curves"]
+
+[en]
+verified_on = "2026-11-24 lab: haproxy:lts 3.4.8 (OpenSSL 3.5.7), three cases: default, hard-coded, snippet applied; the Ubuntu 24.04 distribution package does not support it by default"
+summary = "HAProxy passes the group list to the TLS library through the curves setting; X25519MLKEM768 is available when linked against OpenSSL 3.5 or later or AWS-LC."
+requires = "`haproxy -vv` shows Built with / Running on OpenSSL 3.5 or later, or AWS-LC"
+steps = [
+  "Check the library version with `haproxy -vv | grep -i ssl`.",
+  "Set `ssl-default-bind-curves` in the global section, or add `curves` to the bind line.",
+  "Retest after reload. For the backend (server lines) connecting to the origin, you can also use `ssl-default-server-curves`.",
+]
+pitfalls = [
+  "When haproxy:lts 3.4 is linked against OpenSSL 3.5, it negotiates X25519MLKEM768 by default if curves is not set; PQC is lost only when an old list such as `ssl-default-bind-curves X25519:P-256` is written.",
+  "HAProxy does not send a Server header, so fingerprinting mostly fails to identify it; confirm manually that the front end is HAProxy.",
+]

@@ -15,3 +15,15 @@ snippet = ""
 pitfalls = ["apt 使用 GnuTLS，即使伺服器支援 ML-KEM，Ubuntu 24.04 的 apt 用戶端也不會提出 PQC 群組（2026-11-23 被動側錄觀察）。"]
 verify = "pqc-doctor scan <host>"
 sources = []
+
+[en]
+name = "Operating system OpenSSL 3.0 series"
+verified_on = "2026-11-24 lab: the Ubuntu 24.04 distribution packages of nginx, Apache and HAProxy all do not support ML-KEM by default (Debian 12 and RHEL 9 not tested)"
+summary = "The system OpenSSL on Ubuntu 24.04 (OpenSSL 3.0.13), Debian 12 and RHEL 9 does not support ML-KEM. Nginx, Apache, Postfix and others installed from system packages are all limited."
+requires = ""
+steps = [
+  "Long-term fix: upgrade to an operating system release that bundles OpenSSL 3.5.",
+  "Short-term fix: put a reverse proxy that supports ML-KEM in front (Caddy 2.10 or later, an nginx container linked against OpenSSL 3.5) or a CDN.",
+  "Replacing the system OpenSSL with 3.5 yourself is not recommended, because it affects package dependencies.",
+]
+pitfalls = ["apt uses GnuTLS, so even if the server supports ML-KEM, the apt client on Ubuntu 24.04 does not offer PQC groups (observed in passive capture on 2026-11-23)."]

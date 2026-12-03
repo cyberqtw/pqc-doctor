@@ -23,3 +23,23 @@ pitfalls = [
 ]
 verify = "pqc-doctor scan <host>"
 sources = ["https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve"]
+
+[en]
+verified_on = "2026-11-24 lab: nginx:alpine (OpenSSL 3.5.9), three cases: default, hard-coded, snippet applied; the Ubuntu 24.04 distribution package does not support it by default and the snippet makes nginx -t fail"
+summary = "nginx itself does not implement key exchange; ML-KEM support depends on the TLS library it is linked against: OpenSSL 3.5 or later (or BoringSSL, AWS-LC). The ssl_ecdh_curve default, auto, follows the library default list."
+requires = "nginx linked against OpenSSL 3.5 or later; confirm both the built with and running with versions using `nginx -V 2>&1 | grep -i openssl`"
+steps = [
+  "Confirm the OpenSSL version shown by `nginx -V`. OpenSSL 3.0 to 3.4 do not support ML-KEM; switch to a package or operating system linked against OpenSSL 3.5 (for example Debian 13, Alpine 3.22 or later).",
+  "Search the configuration for `ssl_ecdh_curve`. Templates such as the Mozilla configuration generator often hard-code `X25519:prime256v1:secp384r1`, which overrides the library default; put X25519MLKEM768 first, or delete the line to go back to auto.",
+  "Confirm `ssl_protocols` includes TLSv1.3.",
+  "Run `nginx -t`, reload, then retest with this tool.",
+]
+snippet = '''
+# http or server block
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
+'''
+pitfalls = [
+  "OpenSSL 3.0 does not recognize the name X25519MLKEM768, so `nginx -t` fails; upgrade the library before changing the configuration.",
+  "When a CDN, load balancer or TLS inspection device sits in front, visitors actually handshake with the front device; test the origin separately.",
+]

@@ -21,3 +21,15 @@ tls:
 pitfalls = ["GODEBUG 關閉 ML-KEM 的設定（例如 tlsmlkem=0）也會影響 ML-KEM-1024，檢查容器環境變數。"]
 verify = "pqc-doctor scan <host> --profile cnsa2"
 sources = ["https://doc.traefik.io/traefik/https/tls/#curve-preferences", "https://pkg.go.dev/crypto/tls#CurveID"]
+
+[en]
+name = "Go programs and Traefik: CNSA 2.0 (ML-KEM-1024)"
+verified_on = "2026-12-03 lab: traefik 3.8.0 (Go 1.27.4) accepts SecP384r1MLKEM1024 by default; it is lost when curvePreferences is hard-coded to X25519, CurveP256; restored after applying the snippet"
+summary = "Services built with Go 1.27 accept SecP384r1MLKEM1024 by default. Earlier Go versions were not tested. Losing support is usually caused by a hard-coded group list in the configuration."
+requires = "Built with Go 1.27 or later (tested 1.27.4)"
+steps = [
+  "Confirm the Go version used to build (`go version -m <binary>`).",
+  "Traefik: if the TLS options have curvePreferences, add SecP384r1MLKEM1024; if it is not set, keep the default.",
+  "If a self-developed Go program sets tls.Config.CurvePreferences, add the ML-KEM-1024 hybrid group back to the list (confirm the constant name in the crypto/tls documentation for the Go version you use).",
+]
+pitfalls = ["GODEBUG settings that disable ML-KEM (for example tlsmlkem=0) also affect ML-KEM-1024; check the container environment variables."]

@@ -14,3 +14,14 @@ snippet = ""
 pitfalls = ["中介設備常是最晚支援 ML-KEM 的一環；對外連線經過 deep inspection 時，外部伺服器看到的是 FortiGate 的 ClientHello。"]
 verify = "pqc-doctor scan <fortigate-ip>:<admin-port>"
 sources = ["https://docs.fortinet.com/product/fortigate/7.6"]
+
+[en]
+name = "FortiGate (FortiOS management interface and SSL VPN)"
+verified_on = "2026-11-23 tested on the FortiOS 7.6.8 management interface (ExtraHop article)"
+summary = "The FortiOS 7.6.8 management interface negotiates X25519MLKEM768 by default. For older versions, upgrade according to the vendor release notes."
+requires = "FortiOS 7.6.8 (the tested version)"
+steps = [
+  "Confirm the firmware version, and back up the configuration before upgrading.",
+  "For SSL inspection (deep inspection) policies, test the two handshakes separately: client to FortiGate, and FortiGate to the external server.",
+]
+pitfalls = ["Middleboxes are often the last link to support ML-KEM; when outbound connections go through deep inspection, the external server sees the FortiGate's ClientHello."]

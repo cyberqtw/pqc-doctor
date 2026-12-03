@@ -15,3 +15,15 @@ snippet = ""
 pitfalls = ["掃網域名稱只會得到邊緣結果，不能代表原站。"]
 verify = "pqc-doctor scan <origin-ip>:443 --sni <host>"
 sources = ["https://developers.cloudflare.com/ssl/post-quantum-cryptography/"]
+
+[en]
+name = "Cloudflare (CDN edge)"
+verified_on = "2026-11-23 tested on cyberq.tw (ExtraHop article)"
+summary = "The Cloudflare edge negotiates X25519MLKEM768 with visitors by default; no configuration is needed. What you need to handle is the leg from Cloudflare back to the origin."
+requires = ""
+steps = [
+  "The visitor-to-edge leg is already supported; no action is needed.",
+  "Scan the origin IP directly with this tool (with the correct SNI) to check the origin. If the origin does not support it, handle it according to the origin software.",
+  "If the origin only accepts Cloudflare IPs, run the scan from an allowed network range, or test from the origin itself via 127.0.0.1.",
+]
+pitfalls = ["Scanning the domain name only gives the edge result and does not represent the origin."]

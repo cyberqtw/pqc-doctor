@@ -20,3 +20,13 @@ example.com {
 pitfalls = ["一般情況不需要寫 curves，寫了反而要自己維護清單。"]
 verify = "pqc-doctor scan <host>"
 sources = ["https://caddyserver.com/docs/caddyfile/directives/tls"]
+
+[en]
+verified_on = "2026-11-24 lab: caddy 2.8.4 does not support it by default; caddy 2.11.9, three cases: default, hard-coded, snippet applied"
+summary = "Since Caddy 2.10 it is built with Go 1.24 and offers X25519MLKEM768 by default."
+requires = "Caddy 2.10 or later (`caddy version`)"
+steps = [
+  "Check the version with `caddy version`; if it is below 2.10, upgrade.",
+  "Check `tls { curves ... }` in the Caddyfile or `curves` in the JSON config. If curves are hard-coded, add x25519mlkem768.",
+]
+pitfalls = ["Normally you do not need to set curves; setting them means you have to maintain the list yourself."]

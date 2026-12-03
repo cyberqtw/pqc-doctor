@@ -17,3 +17,15 @@ SSLOpenSSLConfCmd Groups SecP384r1MLKEM1024:X25519MLKEM768:X25519:secp256r1:secp
 pitfalls = ["CNSA 2.0 另外要求 ML-DSA-87 憑證，公開 CA 目前無法提供。"]
 verify = "pqc-doctor scan <host> --profile cnsa2"
 sources = ["https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslopensslconfcmd"]
+
+[en]
+name = "Apache httpd: CNSA 2.0 (ML-KEM-1024)"
+verified_on = "2026-12-03 lab: httpd:2.4 (Debian 13, OpenSSL 3.5.7) does not accept ML-KEM-1024 by default; after applying the snippet it negotiates SecP384r1MLKEM1024"
+summary = "mod_ssl follows the OpenSSL default groups, which do not include ML-KEM-1024. Add it explicitly with SSLOpenSSLConfCmd Groups."
+requires = "Apache linked against OpenSSL 3.5 or later"
+steps = [
+  "Add the following setting to the VirtualHost or globally, with SecP384r1MLKEM1024 first.",
+  "Do not apply it on OpenSSL 3.0 systems such as Ubuntu 24.04: configtest passes but Apache fails to start.",
+  "After restarting, retest with `pqc-doctor scan <host> --profile cnsa2`.",
+]
+pitfalls = ["CNSA 2.0 also requires an ML-DSA-87 certificate, which public CAs cannot currently provide."]

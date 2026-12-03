@@ -2,6 +2,7 @@ import http.client
 import json
 import os
 import pathlib
+import re
 import tempfile
 import threading
 import unittest
@@ -121,7 +122,7 @@ class GuardTests(unittest.TestCase):
 class FakePolicy:
     def resolve(self, host, port):
         if host == "internal.example":
-            raise ValueError("10.0.0.1 是內部位址，不在允許清單")
+            raise web.ResolveError("10.0.0.1 是內部位址，不在允許清單", "blocked")
         return "203.0.113.10"
 
 
@@ -189,7 +190,7 @@ class HTTPTests(unittest.TestCase):
         self.assertEqual(self.req("POST", "/pqc/api/scan", b"x" * (web.MAX_BODY + 1))[0], 413)
 
     def test_scan_cache_and_audit(self):
-        hdr = {"CF-Connecting-IP": "203.0.113.77"}
+        hdr = {"CF-Connecting-IP": "203.0.113.77", "Accept-Language": "zh-TW,zh;q=0.9,en;q=0.8"}
         for _ in range(2):
             st, body, _ = self.req("POST", "/pqc/scan", {"target": "https://Example.com/", "cf-turnstile-response": "good"}, hdr)
             self.assertEqual(st, 200)
@@ -202,6 +203,88 @@ class HTTPTests(unittest.TestCase):
         logs = [json.loads(x) for p in pathlib.Path(self.tmp.name).glob("*.jsonl") for x in p.read_text().splitlines()]
         self.assertEqual([(x["ip"], x["status"], x["cache"]) for x in logs][:2], [("203.0.113.77", 200, False), ("203.0.113.77", 200, True)])
         self.assertEqual(logs[0]["kex"], "pqc_default")
+
+
+class LangTests(HTTPTests):
+    def test_pick(self):
+        from pqc_doctor import i18n
+        cases = [(None, "zh-TW,zh;q=0.9,en;q=0.8", "zh"), (None, "zh-CN", "zh"), (None, "zh-Hans-CN;q=0.9,en;q=0.5", "zh"),
+                 (None, "en-US,zh-TW;q=0.9", "en"), (None, "ja-JP,zh-TW;q=0.5", "en"), (None, "", "en"), (None, None, "en"),
+                 (None, "en;q=0.2,zh-TW;q=0.8", "zh"), (None, "zh;q=0,en", "en"), ("en", "zh-TW", "en"), ("zh", "fr", "zh"),
+                 ("xx", "zh-HK", "zh")]
+        for q, al, want in cases:
+            self.assertEqual(i18n.pick(q, al), want, (q, al))
+
+    def test_pages_by_language(self):
+        st, body, h = self.req("GET", "/pqc/", headers={"Accept-Language": "fr-FR,fr"})
+        self.assertIn('<html lang="en">', body)
+        self.assertIn('name="lang" value="en"', body)
+        self.assertIn('data-language="en"', body)
+        self.assertIn('href="/pqc/?lang=zh"', body)
+        self.assertEqual(h["Vary"], "Accept-Language")
+        st, body, _ = self.req("GET", "/pqc/", headers={"Accept-Language": "zh-CN,zh;q=0.9"})
+        self.assertIn('<html lang="zh-Hant">', body)
+        self.assertIn("PQC 檢測", body)
+        self.assertIn('data-language="zh-tw"', body)
+        st, body, _ = self.req("GET", "/pqc/?lang=en", headers={"Accept-Language": "zh-TW"})
+        self.assertIn('<html lang="en">', body)
+        for lang in ("zh", "en"):
+            st, body, _ = self.req("GET", f"/pqc/terms?lang={lang}")
+            self.assertEqual(st, 200)
+            self.assertIn("<!--email_off-->abuse@example.org<!--/email_off-->", body)
+            self.assertIn(f'href="/pqc/?lang={lang}"', body)
+
+    def test_english_errors_and_report(self):
+        st, env = self.scan_json(target="1.1.1.1", lang="en", **{"cf-turnstile-response": "good"})
+        self.assertEqual((st, env["error"]), (400, "This public service only accepts domain names, not IP addresses."))
+        st, env = self.scan_json(target="internal.example", lang="en", **{"cf-turnstile-response": "good"})
+        self.assertEqual(st, 400)
+        self.assertIn("not public", env["error"])
+        st, env = self.scan_json(target="1.1.1.1", lang="zh", **{"cf-turnstile-response": "good"})
+        self.assertIn("網域", env["error"])
+        st, body, _ = self.req("POST", "/pqc/scan", {"target": "example.com", "lang": "en", "cf-turnstile-response": "good"})
+        self.assertEqual(st, 200)
+        self.assertIn("PQC scan report", body)
+        self.assertIn("Check another site", body)
+        self.assertIn("ML-KEM negotiated by default", body)
+        logs = [json.loads(x) for p in pathlib.Path(self.tmp.name).glob("*.jsonl") for x in p.read_text().splitlines()]
+        self.assertEqual(logs[-1]["lang"], "en")
+
+
+class EnglishReport(unittest.TestCase):
+    def test_findings_and_remedies(self):
+        from pqc_doctor import i18n, remedies, report, verdict
+        r = {"type": "tls", "label": "a.example:443", "sni": "a.example", "profile": None,
+             "modes": {"default": {"ok": True, "protocol": "TLSv1.3", "group": "X25519", "group_class": "classical"},
+                       "pqc_only": {"ok": False}, "classical_only": {"ok": True, "protocol": "TLSv1.3", "group": "X25519"},
+                       "hrr": {"ok": True, "group": "X25519", "group_class": "classical"}},
+             "cert": {"key_alg": "EC", "curve": "prime256v1"}, "chain": [{"subject": "CN=Mid CA", "key_alg": "RSA", "key_bits": 2048}]}
+        fp = {"primary": "nginx", "candidates": [{"software": "nginx"}], "behind_cdn": False}
+        v = verdict.tls(r, fp)
+        r.update(verdict=v, fingerprint=fp, **remedies.recommend_tls(v, fp))
+        env = {"generated_at": "t", "tools": {"openssl": "o", "ssh": "s"}, "results": [r]}
+        en = report.html_report(env, "en")
+        for text in ("ML-KEM hybrid groups not supported", "X25519MLKEM768 is not accepted", "EC P-256 (non-CNSA)",
+                     "elliptic curve other than P-384 or P-521", "Mid CA (RSA 2048)", "Key exchange X25519 (Curve25519/Curve448 key exchange)",
+                     "nginx itself does not implement key exchange", "# http or server block"):
+            self.assertIn(text, en)
+        import re
+        cjk = re.findall(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]+", re.sub(r"<style>.*?</style>", "", en, flags=re.S))
+        self.assertEqual(cjk, [])
+        self.assertIn("不支援 ML-KEM 混合群組", report.html_report(env))
+        for f in v["findings"]:
+            self.assertNotEqual(i18n.finding(f), f["msg"], f["code"])
+
+    def test_remedy_en_complete(self):
+        from pqc_doctor import remedies
+        for rid, rec in remedies.load_all().items():
+            if rec.get("protocol", "").startswith("tls"):
+                en = rec.get("en") or {}
+                self.assertTrue(en.get("summary"), rid)
+                if re.search(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]", rec["name"]):
+                    self.assertTrue(en.get("name"), rid)
+                self.assertFalse(re.search(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]", json.dumps(en, ensure_ascii=False)), rid)
+                self.assertEqual(len(en.get("steps", [])), len(rec.get("steps", [])), rid)
 
 
 if __name__ == "__main__":

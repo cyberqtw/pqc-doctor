@@ -4,7 +4,7 @@ import csv
 import html
 import io
 
-from . import cnsa
+from . import cnsa, i18n
 
 LEVEL = {"high": "高", "medium": "中", "info": "資訊"}
 NSA_FOOTER = ("非 CNSA 指 CNSA 1.0 與 2.0 都未核准的演算法。NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求盤點這類項目，"
@@ -17,7 +17,9 @@ HRR = {"upgrade_via_hrr": "會回 HRR 要求改送 ML-KEM", "mlkem_without_hrr":
        "accepts_classical_share": "直接接受 X25519，不回 HRR", None: "-"}
 
 
-def _row(r):
+def _row(r, lang="zh"):
+    if lang == "en":
+        return _row_en(r)
     v = r.get("verdict") or {}
     if r["type"] == "tls":
         d = r["modes"].get("default", {})
@@ -40,14 +42,37 @@ def _row(r):
             "software": "", "non_cnsa": "", "cnsa2": ""}
 
 
+def _row_en(r):
+    v = r.get("verdict") or {}
+    nc = "; ".join(i18n.non_cnsa(r)) or "-"
+    cn = (v.get("cnsa2") or {}).get("status")
+    if r["type"] == "tls":
+        d = r["modes"].get("default", {})
+        leaf = (v.get("inventory") or {}).get("leaf") or {}
+        return {"type": "TLS", "target": r["label"], "status": i18n.KEX.get(v.get("kex"), v.get("kex_label")),
+                "detail": f"{d.get('protocol') or '-'} / {d.get('group') or '-'}",
+                "hrr": i18n.HRR.get(v.get("hrr"), v.get("hrr")),
+                "cert": f"{leaf['desc']} ({i18n.CLASS[leaf['class']]})" if leaf else "-",
+                "software": (r.get("fingerprint") or {}).get("primary") or "?", "non_cnsa": nc,
+                "cnsa2": i18n.CNSA2.get(cn, "-")}
+    row = _row(r)
+    row.update(non_cnsa=nc, cnsa2=i18n.CNSA2.get(cn, "-"))
+    return row
+
+
 COLS = [("type", "類型"), ("target", "目標"), ("status", "金鑰交換"), ("detail", "預設協商"),
         ("hrr", "HRR 行為"), ("cert", "憑證／主機金鑰"), ("non_cnsa", "非 CNSA 項目"), ("software", "軟體（推測）")]
 
 
-def _cols(env):
+COLS_EN = [("type", "Type"), ("target", "Target"), ("status", "Key exchange"), ("detail", "Default negotiation"),
+           ("hrr", "HRR behavior"), ("cert", "Certificate / host key"), ("non_cnsa", "Non-CNSA items"), ("software", "Software (guessed)")]
+
+
+def _cols(env, lang="zh"):
+    cols = COLS_EN if lang == "en" else COLS
     if any(r.get("profile") == "cnsa2" or (r.get("verdict") or {}).get("cnsa2") for r in env["results"]):
-        return COLS + [("cnsa2", "CNSA 2.0")]
-    return COLS
+        return cols + [("cnsa2", "CNSA 2.0")]
+    return cols
 
 
 def text(env):
@@ -170,33 +195,48 @@ def _cls(r):
     return "ok" if k in ("pqc_default", "pqc_mlkem") else ("medium" if k in ("pqc_not_preferred", "pqc_supported", "pqc_sntrup_only", "draft_kyber") else "high")
 
 
-def html_report(env):
+T = {
+    "zh": {"lang": "zh-Hant", "title": "PQC 檢測報告", "unverified": "（未經 lab 驗證）", "note": "注意：",
+           "withheld": "另有未經 lab 驗證的建議：", "scope": "主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。",
+           "nsa": NSA_FOOTER},
+    "en": {"lang": "en", "title": "PQC scan report", "unverified": " (not verified in the lab)", "note": "Note: ",
+           "withheld": "Further recommendations not yet verified in the lab: ", "scope": i18n.SCOPE_NOTE, "nsa": i18n.NSA_FOOTER},
+}
+
+
+def html_report(env, lang="zh"):
     e = html.escape
-    s = ["<!doctype html><html lang='zh-Hant'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
-         f"<title>PQC 檢測報告</title><style>{CSS}</style></head><body>",
-         "<h1>PQC 檢測報告</h1>", f"<div class='mut'>{e(env['generated_at'])}｜{e(env['tools']['openssl'])}｜{e(env['tools']['ssh'])}</div>",
-         "<div class='tw'><table><tr>" + "".join(f"<th>{h}</th>" for _, h in _cols(env)) + "</tr>"]
+    t = T.get(lang, T["zh"])
+    en = lang == "en"
+    cols = _cols(env, lang)
+    s = [f"<!doctype html><html lang='{t['lang']}'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
+         f"<title>{t['title']}</title><style>{CSS}</style></head><body>",
+         f"<h1>{t['title']}</h1>", f"<div class='mut'>{(' | ' if en else '｜').join(e(x) for x in (env['generated_at'], env['tools']['openssl'], env['tools']['ssh']))}</div>",
+         "<div class='tw'><table><tr>" + "".join(f"<th>{h}</th>" for _, h in cols) + "</tr>"]
     for r in env["results"]:
-        row = _row(r)
-        s.append("<tr>" + "".join(f"<td class='{_cls(r) if k == 'status' else ''}'>{e(str(row[k]))}</td>" for k, _ in _cols(env)) + "</tr>")
+        row = _row(r, lang)
+        s.append("<tr>" + "".join(f"<td class='{_cls(r) if k == 'status' else ''}'>{e(str(row[k]))}</td>" for k, _ in cols) + "</tr>")
     s.append("</table></div>")
     for r in env["results"]:
         v = r.get("verdict") or {}
         if not v.get("findings") and not r.get("recommendations"):
             continue
         s.append(f"<div class='card'><h3>{e(str(r.get('label')))}</h3><ul>")
-        s += [f"<li class='{f['level']}'>[{LEVEL.get(f['level'])}] {e(f['msg'])}</li>" for f in v.get("findings", [])]
+        for f in v.get("findings", []):
+            lvl = (i18n.LEVEL if en else LEVEL).get(f["level"], f["level"])
+            s.append(f"<li class='{f['level']}'>[{lvl}] {e(i18n.finding(f) if en else f['msg'])}</li>")
         s.append("</ul>")
         for rec in r.get("recommendations", []):
-            s.append(f"<h4>{e(rec['name'])}{'' if rec.get('verified') else '（未經 lab 驗證）'}</h4><p>{e(rec['summary'])}</p><ol>")
+            rec = i18n.remedy(rec) if en else rec
+            s.append(f"<h4>{e(rec['name'])}{'' if rec.get('verified') else t['unverified']}</h4><p>{e(rec['summary'])}</p><ol>")
             s += [f"<li>{e(x)}</li>" for x in rec.get("steps", [])]
             s.append("</ol>")
             if rec.get("snippet", "").strip():
                 s.append(f"<pre>{e(rec['snippet'].strip())}</pre>")
-            s += [f"<p class='mut'>注意：{e(p)}</p>" for p in rec.get("pitfalls", [])]
+            s += [f"<p class='mut'>{t['note']}{e(p)}</p>" for p in rec.get("pitfalls", [])]
         if r.get("withheld"):
-            s.append(f"<p class='mut'>另有未經 lab 驗證的建議：{e(', '.join(r['withheld']))}</p>")
+            s.append(f"<p class='mut'>{t['withheld']}{e(', '.join(r['withheld']))}</p>")
         s.append("</div>")
-    s.append("<p class='mut'>主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。</p>")
-    s.append(f"<p class='mut'>{e(NSA_FOOTER)}</p></body></html>")
+    s.append(f"<p class='mut'>{e(t['scope'])}</p>")
+    s.append(f"<p class='mut'>{e(t['nsa'])}</p></body></html>")
     return "\n".join(s)

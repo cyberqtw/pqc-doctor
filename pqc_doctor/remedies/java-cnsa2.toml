@@ -16,3 +16,14 @@ snippet = '''
 pitfalls = ["JDK 25.0.4 以前遇到不認得的群組名稱會靜默忽略，不會報錯，一定要用掃描確認。"]
 verify = "pqc-doctor scan <host> --profile cnsa2"
 sources = ["https://docs.oracle.com/en/java/javase/25/security/java-secure-socket-extension-jsse-reference-guide.html"]
+
+[en]
+name = "Java (JSSE): CNSA 2.0 (ML-KEM-1024)"
+verified_on = "2026-12-03 lab: Temurin 27.0.1 does not accept ML-KEM-1024 by default; after applying the snippet with -Djdk.tls.namedGroups it negotiates SecP384r1MLKEM1024"
+summary = "JDK 27 supports SecP384r1MLKEM1024, but the default group list does not include it; add it explicitly with jdk.tls.namedGroups."
+requires = "JDK 27 (backports in JDK 25.0.5 and later were not tested for ML-KEM-1024)"
+steps = [
+  "Add jdk.tls.namedGroups to the JVM startup options, with SecP384r1MLKEM1024 first. For Tomcat, put it in CATALINA_OPTS or setenv.sh.",
+  "After restarting, retest with `pqc-doctor scan <host> --profile cnsa2`.",
+]
+pitfalls = ["Before JDK 25.0.4, unrecognized group names are silently ignored without an error, so always confirm with a scan."]

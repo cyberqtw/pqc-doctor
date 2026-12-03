@@ -19,3 +19,16 @@ SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1
 pitfalls = ["Ubuntu 24.04（OpenSSL 3.0）上加這行時 `apachectl configtest` 仍回 Syntax OK，但啟動時 mod_ssl 報 `group 'X25519MLKEM768' cannot be set` 並結束；reload 會讓服務停掉，務必先升函式庫。", "Ubuntu 24.04、Debian 12、RHEL 9 的系統 OpenSSL 是 3.0 系列，套件版 httpd 無法支援，需要升級作業系統或改用前端代理。"]
 verify = "pqc-doctor scan <host>"
 sources = ["https://httpd.apache.org/docs/2.4/mod/mod_ssl.html#sslopensslconfcmd"]
+
+[en]
+name = "Apache httpd (mod_ssl)"
+verified_on = "2026-11-24 lab: httpd:2.4 (Debian 13, OpenSSL 3.5.7), three cases: default, hard-coded, snippet applied; the Ubuntu 24.04 distribution package does not support it by default"
+summary = "mod_ssl follows the OpenSSL default group list. When linked against OpenSSL 3.5 or later with no custom groups, it negotiates X25519MLKEM768 by default."
+requires = "httpd linked against OpenSSL 3.5 or later; confirm with `httpd -V` or the `mod_ssl ... OpenSSL/x.y.z` line in the startup log"
+steps = [
+  "Confirm the OpenSSL version mod_ssl runs with (the error log startup message lists it).",
+  "Search for `SSLOpenSSLConfCmd Curves` or `SSLOpenSSLConfCmd Groups`. If traditional curves are hard-coded, put X25519MLKEM768 first.",
+  "Confirm `SSLProtocol` does not exclude TLSv1.3.",
+  "`apachectl configtest` does not check whether group names are valid. Start the server on a test machine or standby node first, then gracefully restart production and retest.",
+]
+pitfalls = ["On Ubuntu 24.04 (OpenSSL 3.0), `apachectl configtest` still returns Syntax OK with this line, but at startup mod_ssl reports `group 'X25519MLKEM768' cannot be set` and exits; a reload would take the service down, so upgrade the library first.", "The system OpenSSL on Ubuntu 24.04, Debian 12 and RHEL 9 is the 3.0 series, so the distribution httpd package cannot support it; upgrade the operating system or put a front proxy in front."]

@@ -12,6 +12,11 @@ GENERIC_TLS = {
               "若前面有負載平衡器或 WAF，先確認訪客實際握手的是哪一台。",
               "設定中若有寫死群組或曲線清單，把 X25519MLKEM768 加在最前面。"],
     "snippet": "", "pitfalls": [], "verify": "pqc-doctor scan <host>", "sources": [],
+    "en": {"name": "Unidentified TLS server", "verified_on": "General guidance",
+           "summary": "The server software could not be identified from the response. ML-KEM support depends on the version of the TLS library it uses and its group configuration.",
+           "steps": ["Check which TLS library the service uses: OpenSSL 3.5 or later, Go 1.24 or later, and recent BoringSSL/AWS-LC support X25519MLKEM768 by default.",
+                     "If a load balancer or WAF sits in front, first confirm which device visitors actually handshake with.",
+                     "If the configuration hard-codes a group or curve list, put X25519MLKEM768 first."]},
 }
 
 

@@ -1,6 +1,6 @@
 [project]
 name = "pqc-doctor"
-version = "0.3.0"
+version = "0.3.1"
 description = "TLS／SSH 後量子金鑰交換檢測與修補建議"
 license = "Apache-2.0"
 requires-python = ">=3.11"

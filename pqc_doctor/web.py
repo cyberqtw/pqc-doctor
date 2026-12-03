@@ -52,7 +52,14 @@ class Policy:
             err = self.check_ip(ip)
             if err:
                 raise ValueError(err)
-        return ips[0]
+        return prefer_ipv4(ips)
+
+
+def prefer_ipv4(ips):
+    """雙堆疊網域優先用 IPv4：很多部署環境沒有 IPv6 路由，挑到 IPv6 會誤判為無法連線。
+    只有 IPv6 位址時照常使用。字串排序會讓 2xxx: 排在 3.x 之前，所以不能直接取第一個。"""
+    v4 = [ip for ip in ips if ipaddress.ip_address(ip).version == 4]
+    return (v4 or ips)[0]
 
 
 class Limiter:

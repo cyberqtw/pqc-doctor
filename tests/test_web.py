@@ -21,6 +21,17 @@ class T(unittest.TestCase):
         self.assertEqual([lim.allow("a") for _ in range(4)], [True, True, True, False])
         self.assertTrue(lim.allow("b"))
 
+    def test_resolve_prefers_ipv4(self):
+        from unittest import mock
+        p = web.Policy([])
+
+        def fake(*addrs):
+            return [(0, 0, 0, "", (a, 443)) for a in addrs]
+        with mock.patch("socket.getaddrinfo", return_value=fake("2a05:d014:5c0:2600::6", "3.125.197.172", "52.58.199.22")):
+            self.assertEqual(p.resolve("nginx.org", 443), "3.125.197.172")
+        with mock.patch("socket.getaddrinfo", return_value=fake("2606:4700::1111")):
+            self.assertEqual(p.resolve("v6only.example", 443), "2606:4700::1111")
+
 
 if __name__ == "__main__":
     unittest.main()

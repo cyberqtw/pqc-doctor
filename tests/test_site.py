@@ -47,10 +47,15 @@ class T(unittest.TestCase):
             if not f.endswith(".html"):
                 continue
             base = (self.dest / f).parent
-            for href in re.findall(r"(?:href|src)=['\"]([^'\"]+)['\"]", (self.dest / f).read_text()):
+            text = (self.dest / f).read_text()
+            ids = set(re.findall(r"\sid=['\"]([^'\"]+)['\"]", text))
+            for href in re.findall(r"(?:href|src)=['\"]([^'\"]+)['\"]", text):
                 if href.startswith("https://"):
                     continue
-                self.assertTrue((base / href).resolve().is_file(), f"{f} -> {href}")
+                if href.startswith("#"):
+                    self.assertIn(href[1:], ids, f"{f} -> {href}")
+                    continue
+                self.assertTrue((base / href.split("#", 1)[0]).resolve().is_file(), f"{f} -> {href}")
 
     def test_sample_is_report(self):
         s = (self.dest / "sample.js").read_text()

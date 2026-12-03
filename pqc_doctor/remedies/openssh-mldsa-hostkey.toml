@@ -26,3 +26,27 @@ pitfalls = [
 ]
 verify = "pqc-doctor ssh <host>"
 sources = ["https://www.openssh.com/releasenotes.html"]
+
+[en]
+name = "OpenSSH: ML-DSA host key"
+verified_on = "2026-12-03 lab: Alpine 3.24 OpenSSH 10.3 only has RSA, ECDSA P-256 and Ed25519; on Alpine edge OpenSSH 10.6p2, ssh-keygen -A generates ssh-mldsa44-ed25519 and offers it by default; sshd does not offer it when HostKey lines list only the old keys, and offers it again once a HostKey line is added"
+summary = "OpenSSH 10.6 supports ssh-mldsa44-ed25519 host keys (hybrid ML-DSA-44 and Ed25519). New installations have one by default; upgraded hosts and configurations with explicit HostKey lines need to add it themselves."
+requires = "OpenSSH 10.6 or later (tested with 10.6p2)"
+steps = [
+  "After upgrading to OpenSSH 10.6 or later, run `ssh-keygen -A`. It only generates missing host key types and never overwrites existing keys.",
+  "If sshd_config has explicit HostKey lines, add /etc/ssh/ssh_host_mldsa44_ed25519_key; without HostKey lines sshd loads it automatically.",
+  "Keep the existing Ed25519, ECDSA and RSA host keys so older clients can still connect.",
+  "Check with `sshd -t`, then reload; keep a logged-in session open.",
+  "Tell users and automation: the new host key fingerprint has to be added to known_hosts (OpenSSH's UpdateHostKeys learns it automatically).",
+]
+snippet = '''
+# /etc/ssh/sshd_config.d/50-pqc-hostkey.conf (only needed when the main configuration lists HostKey explicitly)
+HostKey /etc/ssh/ssh_host_mldsa44_ed25519_key
+HostKey /etc/ssh/ssh_host_ed25519_key
+HostKey /etc/ssh/ssh_host_ecdsa_key
+HostKey /etc/ssh/ssh_host_rsa_key
+'''
+pitfalls = [
+  "ML-DSA-44 is in line with post-quantum signatures, but CNSA 2.0 requires ML-DSA-87; OpenSSH has no ML-DSA-87 host key yet.",
+  "Only OpenSSH 10.6 or later clients use the new host key; check user key support separately for services such as GitHub.",
+]

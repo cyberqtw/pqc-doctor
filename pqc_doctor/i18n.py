@@ -1,8 +1,13 @@
-"""公開模式的語言選擇與英文字串。
+"""語言選擇與英文字串（CLI、網頁、MCP、報告共用）。
 
-規則：網址參數 lang=zh／en 優先；否則看 Accept-Language 第一順位，中文（繁體、簡體）顯示繁體中文，其他一律英文。
+規則：中文（繁體、簡體）顯示繁體中文，其他一律英文。
+- 網頁：網址參數 lang=zh／en 優先；否則看 Accept-Language 第一順位。
+- CLI 與 MCP：--lang 或工具參數 lang 優先；否則看 LC_ALL、LC_MESSAGES、LANG 第一個有值的變數。
 報告的英文版由判定結果的代碼與 args 重新組句，不翻譯中文字串；沒有英文對應的項目退回中文原文。
+新增或修改 finding 時要同步這裡的 FINDING 與 verdict.py 傳入的 args（tests 會檢查每個 code 都有英文）。
 """
+
+import os
 
 from . import cnsa
 
@@ -31,6 +36,16 @@ def pick(query_lang, accept_language):
     return "zh" if best and best_q > 0 and best.split("-")[0] == "zh" else "en"
 
 
+def from_env(environ=None):
+    """依 POSIX 語系變數決定 CLI 與 MCP 的預設語言：zh* 為中文，其他（含 C、POSIX、未設定）為英文。"""
+    env = os.environ if environ is None else environ
+    for k in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        v = (env.get(k) or "").strip()
+        if v:
+            return "zh" if v.lower().startswith("zh") else "en"
+    return "en"
+
+
 KEX = {
     "pqc_default": "ML-KEM negotiated by default",
     "pqc_not_preferred": "ML-KEM supported, but the server picks a classical group when the client also offers one",
@@ -39,6 +54,9 @@ KEX = {
     "no_pqc": "ML-KEM hybrid groups not supported",
     "unreachable": "Handshake could not be completed",
 }
+
+SSH_KEX = {"pqc_mlkem": "ML-KEM supported (FIPS 203)", "pqc_sntrup_only": "sntrup761 only (not a NIST standard)",
+           "no_pqc": "No post-quantum key exchange", "unreachable": "Could not connect"}
 
 CNSA2 = {
     "compliant": "Compliant (ML-KEM-1024, AES-256, ML-DSA-87)",
@@ -59,6 +77,8 @@ REASON = {
     "Kyber 草案群組": "Kyber draft group",
     "已淘汰的 Diffie-Hellman 群組": "deprecated Diffie-Hellman group",
     "Curve25519／Curve448 金鑰交換": "Curve25519/Curve448 key exchange",
+    "SHA-1 簽章": "SHA-1 signature",
+    "RSA（長度需另外確認 3072 位元以上）": "RSA (check separately that the key is at least 3072 bits)",
 }
 
 LEVEL = {"high": "High", "medium": "Medium", "info": "Info"}
@@ -87,6 +107,15 @@ FINDING = {
     "cnsa2_cipher": "CNSA 2.0 requires AES-256: the handshake fails when only TLS 1.3 TLS_AES_256_GCM_SHA384 is offered.",
     "cnsa2_cert_cnsa1": "Certificate {desc} is a CNSA 1.0 transitional algorithm; CNSA 2.0 requires ML-DSA-87.",
     "cnsa2_cert": "Certificate {desc} is ML-DSA, but CNSA 2.0 requires ML-DSA-87.",
+    "ssh_unreachable": "Could not read KEXINIT: {err}",
+    "mlkem_not_first": "The server supports {mlkem}, but the first algorithm in the server's list is {first}.",
+    "sntrup_only": "The server only supports sntrup761x25519. It is post-quantum, but not a NIST standard; if compliance requires FIPS 203, upgrade to OpenSSH 9.9 or later and enable mlkem768x25519-sha256.",
+    "ssh_no_pqc": "The server offers no post-quantum key exchange algorithm.",
+    "ssh_hostkey_pqc": "The server offers post-quantum host keys {hostkeys}; clients use them only from OpenSSH 10.6 on.",
+    "ssh_hostkey_non_cnsa": "The server's host key algorithms include items approved by neither CNSA 1.0 nor CNSA 2.0: {flagged_en}. " + NSA_NOTE
+                            + " OpenSSH 10.6 supports ssh-mldsa44-ed25519 host keys (hybrid ML-DSA-44 and Ed25519); add one first and keep the old keys for older clients.",
+    "cnsa2_ssh_kex": "CNSA 2.0 requires ML-KEM-1024 (mlkem1024nistp384-sha384), which the server does not offer. OpenSSH 10.6 does not have this algorithm yet either.",
+    "cnsa2_ssh_hostkey": "{hostkeys} is ML-DSA-44; CNSA 2.0 requires ML-DSA-87.",
 }
 
 NSA_FOOTER = ("Non-CNSA means an algorithm approved by neither CNSA 1.0 nor CNSA 2.0. The NSA advisory of 2026-12-02, "
@@ -103,13 +132,20 @@ def reason(r):
 
 def finding(f):
     """英文訊息；沒有對應或缺少參數時退回原本的中文。"""
-    tpl = FINDING.get(f.get("code"))
+    code = f.get("code")
+    a = dict(f.get("args") or {})
+    if code == "unreachable" and a.get("proto") == "ssh":
+        code = "ssh_unreachable"
+    tpl = FINDING.get(code)
     if not tpl:
         return f.get("msg", "")
-    a = dict(f.get("args") or {})
     a["reason_en"] = reason(a.get("reason", ""))
     a["cdn_en"] = CDN_NOTE if a.get("cdn") else ""
     a["chain_en"] = ", ".join(f"{cn} ({desc})" for cn, desc in a.get("chain") or [])
+    a["flagged_en"] = ", ".join(f"{alg} ({reason(why)})" for alg, why in a.get("flagged") or [])
+    for k in ("mlkem", "hostkeys"):
+        if isinstance(a.get(k), list):
+            a[k] = ", ".join(a[k])
     try:
         return tpl.format(**a)
     except (KeyError, IndexError):
@@ -140,7 +176,28 @@ def non_cnsa(r):
             elif not bits or bits < 3072:
                 out.append(f"TLS 1.2 DHE {dhe} (deprecated Diffie-Hellman group)")
         return out
+    if r.get("type") == "ssh":
+        if v.get("kex") == "no_pqc":
+            out.append(f"Key exchange {r.get('negotiated_kex') or '?'} (no post-quantum algorithm)")
+        for a in r.get("server_hostkeys") or []:
+            cls, why = cnsa.ssh_hostkey(a)
+            if cls == cnsa.FLAGGED:
+                out.append(f"Host key {a} ({reason(why)})")
+        return out
     return list(inv.get("non_cnsa") or [])
+
+
+def annotate(r):
+    """在掃描結果加上英文判定文字（finding 的 msg_en、inventory 的 non_cnsa_en），讓 JSON 本身就是雙語，
+    GitHub Pages 的檢視器等不跑 Python 的讀者不必重做分類。原有欄位不變。"""
+    v = r.get("verdict")
+    if not isinstance(v, dict):
+        return r
+    for f in v.get("findings") or []:
+        f["msg_en"] = finding(f)
+    if isinstance(v.get("inventory"), dict):
+        v["inventory"]["non_cnsa_en"] = non_cnsa(r)
+    return r
 
 
 def remedy(rec):

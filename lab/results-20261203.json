@@ -2,7 +2,7 @@
   "date": "2026-12-03",
   "scanner": "pqc-doctor:dev",
   "images": {
-    "pqc-lab-ubuntu2404:1": "sha256:c3fff0ac3ba5",
+    "pqc-lab-ubuntu2404:1": "sha256:ce348aba07af",
     "nginx:alpine": "sha256:7f2d42982b61",
     "httpd:2.4": "sha256:a43baec365e4",
     "haproxy:lts": "sha256:dd1de1cec0e0",
@@ -39,7 +39,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "2026/12/03 03:25:30 [emerg] 1#1: SSL_CTX_set1_curves_list(\"X25519MLKEM768:X25519:prime256v1:secp384r1\") failed (SSL: error:0A080106:SSL routines::passed invalid argument:group 'X25519MLKEM768' cannot be set)\nnginx: configuration file /etc/nginx/nginx.conf test failed\n"
+      "log": "2026/12/03 08:54:00 [emerg] 1#1: SSL_CTX_set1_curves_list(\"X25519MLKEM768:X25519:prime256v1:secp384r1\") failed (SSL: error:0A080106:SSL routines::passed invalid argument:group 'X25519MLKEM768' cannot be set)\nnginx: configuration file /etc/nginx/nginx.conf test failed\n"
     },
     {
       "case": "nginx-alpine-default",
@@ -89,7 +89,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "t:8443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)\n[Thu Dec 03 03:25:32.971367 2026] [ssl:emerg] [pid 1:tid 265002590810144] AH02407: \"SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1\" failed for lab.test:8443\n[Thu Dec 03 03:25:32.971375 2026] [ssl:emerg] [pid 1:tid 265002590810144] SSL Library Error: error:0A080106:SSL routines::passed invalid argument (group 'X25519MLKEM768' cannot be set)\n[Thu Dec 03 03:25:32.971378 2026] [ssl:emerg] [pid 1:tid 265002590810144] AH02312: Fatal error initialising mod_ssl, exiting.\nAH00016: Configuration Failed\n"
+      "log": "t:8443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)\n[Thu Dec 03 08:54:03.535587 2026] [ssl:emerg] [pid 1:tid 247353131503648] AH02407: \"SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1\" failed for lab.test:8443\n[Thu Dec 03 08:54:03.535595 2026] [ssl:emerg] [pid 1:tid 247353131503648] SSL Library Error: error:0A080106:SSL routines::passed invalid argument (group 'X25519MLKEM768' cannot be set)\n[Thu Dec 03 08:54:03.535599 2026] [ssl:emerg] [pid 1:tid 247353131503648] AH02312: Fatal error initialising mod_ssl, exiting.\nAH00016: Configuration Failed\n"
     },
     {
       "case": "apache-trixie-default",
@@ -514,7 +514,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "ts\":1796268391.4273124,\"msg\":\"maxprocs: Leaving GOMAXPROCS=20: CPU quota undefined\"}\n{\"level\":\"info\",\"ts\":1796268391.4273248,\"msg\":\"GOMEMLIMIT is updated\",\"GOMEMLIMIT\":117534560256,\"previous\":9223372036854775807}\n{\"level\":\"info\",\"ts\":1796268391.4273264,\"msg\":\"using config from file\",\"file\":\"/lab/Caddyfile\"}\n{\"level\":\"info\",\"ts\":1796268391.4273274,\"msg\":\"maxprocs: No GOMAXPROCS change to reset\"}\n{\"level\":\"error\",\"ts\":1796268391.4273283,\"msg\":\"adapting config using caddyfile: parsing caddyfile tokens for 'tls': Wrong curve name or curve not supported: 'secp384r1mlkem1024', at /lab/Caddyfile:7\"}\n"
+      "log": "\"ts\":1796288278.8841753,\"msg\":\"maxprocs: Leaving GOMAXPROCS=20: CPU quota undefined\"}\n{\"level\":\"info\",\"ts\":1796288278.884188,\"msg\":\"GOMEMLIMIT is updated\",\"GOMEMLIMIT\":117534560256,\"previous\":9223372036854775807}\n{\"level\":\"info\",\"ts\":1796288278.8841896,\"msg\":\"using config from file\",\"file\":\"/lab/Caddyfile\"}\n{\"level\":\"info\",\"ts\":1796288278.8841908,\"msg\":\"maxprocs: No GOMAXPROCS change to reset\"}\n{\"level\":\"error\",\"ts\":1796288278.8841918,\"msg\":\"adapting config using caddyfile: parsing caddyfile tokens for 'tls': Wrong curve name or curve not supported: 'secp384r1mlkem1024', at /lab/Caddyfile:7\"}\n"
     },
     {
       "case": "cnsa2-traefik-3.8-default",
@@ -685,5 +685,6 @@
         "rsa-sha2-256"
       ]
     }
-  ]
+  ],
+  "note": "openssh-alpine3.21-* (apk transient: no such package) and hostkey-edge-snippet (sshd not ready in time) failed in the first full run on 2026-12-03 and passed when rerun individually; rows replaced with the rerun results."
 }

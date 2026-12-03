@@ -352,14 +352,16 @@ class EnglishReport(unittest.TestCase):
 
     def test_remedy_en_complete(self):
         from pqc_doctor import remedies
-        for rid, rec in remedies.load_all().items():
-            if rec.get("protocol", "").startswith("tls"):
-                en = rec.get("en") or {}
-                self.assertTrue(en.get("summary"), rid)
-                if re.search(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]", rec["name"]):
-                    self.assertTrue(en.get("name"), rid)
-                self.assertFalse(re.search(r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]", json.dumps(en, ensure_ascii=False)), rid)
-                self.assertEqual(len(en.get("steps", [])), len(rec.get("steps", [])), rid)
+        cjk = r"[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]"
+        for rid, rec in remedies.load_all().items():  # 0.4.0 起全部條目（含 SSH）都要有 [en]
+            en = rec.get("en") or {}
+            self.assertTrue(en.get("summary"), rid)
+            for k in ("name", "requires", "verified_on", "snippet"):
+                if re.search(cjk, rec.get(k) or ""):
+                    self.assertTrue(en.get(k), f"{rid}.{k}")
+            self.assertFalse(re.search(cjk, json.dumps(en, ensure_ascii=False)), rid)
+            self.assertEqual(len(en.get("steps", [])), len(rec.get("steps", [])), rid)
+            self.assertEqual(len(en.get("pitfalls", [])), len(rec.get("pitfalls", [])), rid)
 
 
 if __name__ == "__main__":

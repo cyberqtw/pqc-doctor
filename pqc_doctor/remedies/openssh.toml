@@ -19,3 +19,19 @@ KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com,curve2551
 pitfalls = ["OpenSSH 9.9 雖然支援 mlkem768x25519-sha256，預設仍把 sntrup761 排在前面，9.9 用戶端連線會協商 sntrup761；要符合 FIPS 203 需套用片段或升到 10.0 以上。", "改 KexAlgorithms 前先確認所有用戶端（含自動化帳號、備份軟體）支援清單中的至少一項。"]
 verify = "pqc-doctor ssh <host>"
 sources = ["https://www.openssh.com/txt/release-9.9", "https://www.openssh.com/txt/release-10.0"]
+
+[en]
+name = "OpenSSH server"
+verified_on = "2026-11-24 lab: Ubuntu 24.04 OpenSSH 9.6 only has sntrup761 and sshd -t rejects the mlkem setting; Alpine 3.21 OpenSSH 9.9 has mlkem but puts sntrup first in the server list, and mlkem comes first after applying the snippet; Alpine 3.24 OpenSSH 10.3 puts mlkem first by default"
+summary = "OpenSSH 9.0 and later default to sntrup761x25519 (not a NIST standard); 9.9 added mlkem768x25519-sha256, which became the default in 10.0."
+requires = "FIPS 203 compliance requires OpenSSH 9.9 or later"
+steps = [
+  "Check the version with `ssh -V` or the banner shown by this tool. Ubuntu 24.04 ships 9.6, which only has sntrup761x25519.",
+  "On 9.9 or later, if KexAlgorithms has a custom list, put mlkem768x25519-sha256 first.",
+  "Below 9.9, upgrade the operating system or the OpenSSH package; until then sntrup761x25519 still provides post-quantum protection.",
+  "Check the configuration with `sshd -t`, then reload; keep a logged-in session open so you cannot lock yourself out.",
+]
+pitfalls = [
+  "OpenSSH 9.9 supports mlkem768x25519-sha256 but still puts sntrup761 first by default, so 9.9 clients negotiate sntrup761; to comply with FIPS 203, apply the snippet or upgrade to 10.0 or later.",
+  "Before changing KexAlgorithms, make sure every client (including automation accounts and backup software) supports at least one item in the list.",
+]

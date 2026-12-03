@@ -5,10 +5,12 @@
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.3.3（公開模式改版、品牌與社群預覽圖）。授權 Apache-2.0。
+狀態：v0.4.0（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文）。授權 Apache-2.0。
 
 - 線上檢測：https://pqc.cyberq.tw/ （不用安裝，一次檢查一個網域的 443 埠；即本專案的 `serve --public`，由 CyberQ 賽博客營運）
-- 專案網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫、本機報告檢視器、[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)；不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
+- 專案網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫、本機報告檢視器、[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)；英文版在 https://cyberqtw.github.io/pqc-doctor/en/ ；不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
+
+語言：0.4.0 起全部功能都有繁體中文與英文。CLI 與 MCP 伺服器依系統語系決定（依序看 `LC_ALL`、`LC_MESSAGES`、`LANG`），以 `zh` 開頭時顯示繁體中文，其他（包括沒有設定語系，例如容器內）一律英文；要指定請加 `--lang zh` 或 `--lang en`，MCP 工具可帶 `lang` 參數。網頁服務（內部與公開模式）依瀏覽器 Accept-Language，可用 `?lang=` 切換。JSON 報告同時帶兩種語言：每個 finding 有 `msg`（中文）與 `msg_en`，盤點有 `non_cnsa` 與 `non_cnsa_en`，修補條目有 `en` 表格。
 
 ## 實測摘要（2026-12-03）
 
@@ -57,6 +59,7 @@ docker run --rm pqc-doctor:dev ssh git.example.com
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/inventory.csv   # NSA 盤點表
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # 加做 CNSA 2.0
 docker run --rm pqc-doctor:dev fix --list
+docker run --rm pqc-doctor:dev --lang zh scan example.com                    # 繁體中文輸出（容器預設英文）
 docker run --rm -v $PWD/cap:/cap pqc-doctor:dev passive --pcap /cap/traffic.pcapng
 
 # 網頁（內部網段需明確允許）

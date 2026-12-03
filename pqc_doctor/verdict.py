@@ -192,13 +192,14 @@ def _cnsa2_tls(m, cert, findings):
 
 def ssh(r, fp=None, profile=None):
     if not r.get("ok"):
-        return {"kex": "unreachable", "findings": [_f("info", "unreachable", f"無法取得 KEXINIT：{r.get('error')}")]}
+        return {"kex": "unreachable", "findings": [_f("info", "unreachable", f"無法取得 KEXINIT：{r.get('error')}", err=str(r.get("error")), proto="ssh")]}
     findings, non_cnsa = [], []
     if r["server_mlkem"]:
         kex = "pqc_mlkem"
         default_hint = (r.get("server_kex") or [None])[0]
         if default_hint not in r["server_mlkem"]:
-            findings.append(_f("info", "mlkem_not_first", f"伺服器支援 {', '.join(r['server_mlkem'])}，但伺服器清單第一順位是 {default_hint}。"))
+            findings.append(_f("info", "mlkem_not_first", f"伺服器支援 {', '.join(r['server_mlkem'])}，但伺服器清單第一順位是 {default_hint}。",
+                               mlkem=list(r["server_mlkem"]), first=default_hint))
     elif r["server_sntrup"]:
         kex = "pqc_sntrup_only"
         findings.append(_f("medium", "sntrup_only", "伺服器只支援 sntrup761x25519。它有後量子保護，但不是 NIST 標準；合規要求 FIPS 203 時需升級到 OpenSSH 9.9 以上並啟用 mlkem768x25519-sha256。"))
@@ -214,12 +215,13 @@ def ssh(r, fp=None, profile=None):
     non_cnsa += [f"主機金鑰 {a}（{why}）" for a, why in flagged]
     if pqc_hk:
         hostkey = "pqc"
-        findings.append(_f("info", "ssh_hostkey_pqc", f"伺服器提供後量子主機金鑰 {', '.join(pqc_hk)}；用戶端需 OpenSSH 10.6 以上才會使用。"))
+        findings.append(_f("info", "ssh_hostkey_pqc", f"伺服器提供後量子主機金鑰 {', '.join(pqc_hk)}；用戶端需 OpenSSH 10.6 以上才會使用。", hostkeys=pqc_hk))
     elif flagged:
         hostkey = "flagged"
         findings.append(_f("medium", "ssh_hostkey_non_cnsa",
                            f"伺服器的主機金鑰演算法含 CNSA 1.0 與 2.0 都未核准的項目：{', '.join(f'{a}（{w}）' for a, w in flagged)}。{NSA_NOTE}"
-                           "OpenSSH 10.6 已支援 ssh-mldsa44-ed25519 主機金鑰（ML-DSA-44 與 Ed25519 混合），可以先加入、保留舊金鑰相容舊用戶端。"))
+                           "OpenSSH 10.6 已支援 ssh-mldsa44-ed25519 主機金鑰（ML-DSA-44 與 Ed25519 混合），可以先加入、保留舊金鑰相容舊用戶端。",
+                           flagged=[list(x) for x in flagged]))
     elif hk:
         hostkey = "transitional"
     else:
@@ -232,7 +234,7 @@ def ssh(r, fp=None, profile=None):
             findings.append(_f("high", "cnsa2_ssh_kex", "CNSA 2.0 要求 ML-KEM-1024（mlkem1024nistp384-sha384），伺服器沒有提供。OpenSSH 10.6 也還沒有這個演算法。"))
         mldsa87 = any("mldsa87" in a for a in pqc_hk)
         if pqc_hk and not mldsa87:
-            findings.append(_f("medium", "cnsa2_ssh_hostkey", f"{', '.join(pqc_hk)} 是 ML-DSA-44；CNSA 2.0 要求 ML-DSA-87。"))
+            findings.append(_f("medium", "cnsa2_ssh_hostkey", f"{', '.join(pqc_hk)} 是 ML-DSA-44；CNSA 2.0 要求 ML-DSA-87。", hostkeys=pqc_hk))
         status = "compliant" if (kex_ok and mldsa87) else "not_ready"
         v["cnsa2"] = {"status": status, "label": CNSA2_LABEL[status], "kex": kex_ok, "hostkey_mldsa87": mldsa87}
     v["inventory"] = {"kex_negotiated": r.get("negotiated_kex"),

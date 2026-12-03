@@ -2,54 +2,67 @@
 
 工具：scan_tls、scan_ssh、recommend_fix、list_remedies、analyze_pcap。
 只能掃描使用者有權限檢測的目標；工具描述中已寫明，代理人應先向使用者確認。
+工具描述與 instructions 用英文（代理人不分語言都讀得懂）；回傳文字的語言由工具參數 lang 或伺服器語系（i18n.from_env）決定。
 """
 
 import json
 import sys
 
-from . import __version__, passive, probe_tls, remedies, report, scan
+from . import __version__, i18n, passive, probe_tls, remedies, report, scan
 
 PROTOCOL_DEFAULT = "2025-06-18"
-AUTH_NOTE = "只掃描使用者擁有或已取得授權的目標；不確定時先問使用者。"
+AUTH_NOTE = " Only scan targets the user owns or is authorized to test; ask the user first when unsure."
 
 INSTRUCTIONS = (
-    "報告時把金鑰交換、協定底線（TLS 1.2 無法承載混合群組）、憑證簽章三軸分開說明，不要給單一的 ready／not ready。"
-    "HRR 欄位只描述伺服器在用戶端只預送 X25519 時是否要求改送 ML-KEM，影響的是被動盤點的判讀，與協定降級無關。"
-    "finding 的 high／medium 是對伺服器管理者的修補優先度，掃描第三方服務時改說「該服務尚未支援」。"
-    "withheld 列出的是尚未經 lab 驗證的修補條目，不要當成建議。"
-    "verdict.inventory 是 NSA 2026-12 公告要求的盤點欄位；non_cnsa 只表示 CNSA 1.0 與 2.0 都未核准，"
-    "不要說成「已被攻破」。P-256、X25519、Ed25519 是否已被攻破沒有公開證據，只是部分專家的推論。"
-    "混合群組 X25519MLKEM768 的安全性取決於 ML-KEM，仍是建議的金鑰交換；CNSA 2.0 另外要求 ML-KEM-1024，只在 profile=cnsa2 時檢查。"
+    "Report key exchange, the protocol floor (TLS 1.2 cannot carry hybrid groups) and certificate signatures as separate axes; do not give a single ready/not ready verdict. "
+    "The HRR field only describes whether the server asks for ML-KEM when the client pre-sends only an X25519 share; it matters for reading passive inventories and has nothing to do with protocol downgrade. "
+    "Finding levels high/medium are remediation priorities for the server's administrator; when scanning a third-party service, say that the service does not support it yet. "
+    "withheld lists remediation entries not yet verified in the lab; do not present them as advice. "
+    "verdict.inventory holds the inventory fields asked for by the NSA December 2026 advisory; non_cnsa only means approved by neither CNSA 1.0 nor CNSA 2.0, "
+    "never call it broken. There is no public evidence that P-256, X25519 or Ed25519 are broken; that is only some experts' speculation. "
+    "The security of the hybrid group X25519MLKEM768 rests on ML-KEM and it remains the recommended key exchange; CNSA 2.0 additionally requires ML-KEM-1024, checked only with profile=cnsa2. "
+    "Every tool takes an optional lang (en or zh, Traditional Chinese) for the text it returns; answer in the user's language either way."
 )
-PROFILE_PROP = {"type": "string", "enum": ["cnsa2"], "description": "額外檢查設定檔：cnsa2＝CNSA 2.0（給國家安全系統或其供應鏈）"}
+PROFILE_PROP = {"type": "string", "enum": ["cnsa2"], "description": "extra check profile: cnsa2 = CNSA 2.0 (for national security systems and their supply chain)"}
+LANG_PROP = {"type": "string", "enum": ["en", "zh"], "description": "language of the returned text (zh = Traditional Chinese); defaults to the server's locale"}
 
 TOOLS = [
     {"name": "scan_tls",
-     "description": "對 TLS 服務做匿名握手（預設、只給 ML-KEM、只給傳統群組、HRR 測試、TLS 1.2 DHE），判定金鑰交換、協定底線與憑證三軸，產出 NSA 盤點欄位，並依偵測到的伺服器軟體附上經 lab 驗證的修補建議。" + AUTH_NOTE,
+     "description": "Anonymous TLS handshakes (default, ML-KEM only, classical only, HRR test, TLS 1.2 DHE) that judge key exchange, protocol floor and certificate separately, "
+                    "produce the NSA inventory fields, and attach lab-verified remediation advice for the detected server software." + AUTH_NOTE,
      "inputSchema": {"type": "object", "properties": {
-         "targets": {"type": "array", "items": {"type": "string"}, "description": "host、host:port 或 https://host:port"},
-         "sni": {"type": "string", "description": "掃 IP 或 CDN 後方原站時指定的 SNI"},
+         "targets": {"type": "array", "items": {"type": "string"}, "description": "host, host:port or https://host:port"},
+         "sni": {"type": "string", "description": "SNI to send when scanning an IP address or an origin behind a CDN"},
          "include_unverified": {"type": "boolean", "default": False},
-         "profile": PROFILE_PROP},
+         "profile": PROFILE_PROP, "lang": LANG_PROP},
          "required": ["targets"]}},
     {"name": "scan_ssh",
-     "description": "讀取 SSH 伺服器 KEXINIT 提供的金鑰交換與主機金鑰演算法清單，判定是否支援 mlkem768x25519-sha256（FIPS 203）或僅 sntrup761，以及是否提供 ML-DSA 主機金鑰。不嘗試登入。" + AUTH_NOTE,
+     "description": "Reads the key exchange and host key algorithm lists from the SSH server's KEXINIT and judges whether it supports mlkem768x25519-sha256 (FIPS 203) "
+                    "or only sntrup761, and whether it offers ML-DSA host keys. Never attempts to log in." + AUTH_NOTE,
      "inputSchema": {"type": "object", "properties": {
-         "targets": {"type": "array", "items": {"type": "string"}, "description": "host 或 host:port（預設 22）"},
-         "profile": PROFILE_PROP},
+         "targets": {"type": "array", "items": {"type": "string"}, "description": "host or host:port (default 22)"},
+         "profile": PROFILE_PROP, "lang": LANG_PROP},
          "required": ["targets"]}},
     {"name": "recommend_fix",
-     "description": "查詢特定軟體的 PQC 修補步驟、設定片段、陷阱與驗證方式。software 可用 list_remedies 取得。",
-     "inputSchema": {"type": "object", "properties": {"software": {"type": "string"}}, "required": ["software"]}},
+     "description": "Looks up PQC remediation steps, configuration snippets, pitfalls and verification for a given software. Get the software IDs from list_remedies.",
+     "inputSchema": {"type": "object", "properties": {"software": {"type": "string"}, "lang": LANG_PROP}, "required": ["software"]}},
     {"name": "list_remedies",
-     "description": "列出修補知識庫的條目與驗證狀態。",
-     "inputSchema": {"type": "object", "properties": {}}},
+     "description": "Lists the remediation knowledge base entries and their verification status.",
+     "inputSchema": {"type": "object", "properties": {"lang": LANG_PROP}}},
     {"name": "analyze_pcap",
-     "description": "分析伺服器端可讀取的 pcap（或 tshark 已抽出的 TSV 目錄），統計用戶端宣告與最終協商的群組。被動結果只能說『有觀察到／沒觀察到』，看不到 QUIC 與時間窗外的服務。",
+     "description": "Analyzes a pcap readable on the server (or a directory of TSV files already extracted with tshark) and counts the groups offered by clients and finally negotiated. "
+                    "Passive results can only say observed or not observed; they cannot see QUIC or services outside the capture window.",
      "inputSchema": {"type": "object", "properties": {
          "pcap": {"type": "string"}, "parsed_dir": {"type": "string"},
          "exclude_start": {"type": "number"}, "exclude_end": {"type": "number"}}}},
 ]
+
+MSG = {"zh": {"not_found": "找不到 {name}。可用：{ids}", "verified": "已驗證", "unverified": "未驗證", "need_pcap": "需要 pcap 或 parsed_dir",
+              "unknown": "未知工具 {name}", "failed": "執行失敗：{err}", "profile": "profile 只能是 {p}", "lang": "lang 只能是 en 或 zh"},
+       "en": {"not_found": "{name} not found. Available: {ids}", "verified": "verified", "unverified": "unverified", "need_pcap": "pcap or parsed_dir is required",
+              "unknown": "unknown tool {name}", "failed": "failed: {err}", "profile": "profile can only be {p}", "lang": "lang must be en or zh"}}
+
+DEFAULT_LANG = i18n.from_env()
 
 
 def _text(s, structured=None, is_error=False):
@@ -59,46 +72,58 @@ def _text(s, structured=None, is_error=False):
     return r
 
 
-def _profile(args):
+def _lang(args):
+    lang = args.get("lang") or DEFAULT_LANG
+    if lang not in i18n.LANGS:
+        raise ValueError(MSG[DEFAULT_LANG]["lang"])
+    return lang
+
+
+def _profile(args, lang):
     p = args.get("profile")
     if p and p not in scan.PROFILES:
-        raise ValueError(f"profile 只能是 {', '.join(scan.PROFILES)}")
+        raise ValueError(MSG[lang]["profile"].format(p=", ".join(scan.PROFILES)))
     return p or None
 
 
 def call(name, args):
+    lang = _lang(args)
+    m = MSG[lang]
     if name == "scan_tls":
-        probe_tls.require_openssl()
+        probe_tls.require_openssl(lang)
         jobs = []
         for t in args.get("targets", [])[:20]:
             h, p = scan.parse_target(t, 443)
             jobs.append((scan.tls_one, dict(host=h, port=p, sni=args.get("sni"), include_unverified=bool(args.get("include_unverified")),
-                                            profile=_profile(args))))
+                                            profile=_profile(args, lang))))
         env = scan.envelope(scan.run(jobs))
-        return _text(report.markdown(env), env)
+        return _text(report.markdown(env, lang), env)
     if name == "scan_ssh":
         jobs = []
         for t in args.get("targets", [])[:20]:
             h, p = scan.parse_target(t, 22)
-            jobs.append((scan.ssh_one, dict(host=h, port=p, profile=_profile(args))))
+            jobs.append((scan.ssh_one, dict(host=h, port=p, profile=_profile(args, lang))))
         env = scan.envelope(scan.run(jobs))
-        return _text(report.markdown(env), env)
+        return _text(report.markdown(env, lang), env)
     if name == "recommend_fix":
         r = remedies.get(args.get("software", ""))
         if not r:
-            return _text(f"找不到 {args.get('software')}。可用：{', '.join(remedies.load_all())}", is_error=True)
-        return _text(report._md_rec(r), r)
+            return _text(m["not_found"].format(name=args.get("software"), ids=", ".join(remedies.load_all())), is_error=True)
+        return _text(report._md_rec(r, lang), i18n.remedy(r) if lang == "en" else r)
     if name == "list_remedies":
-        rows = [{"id": k, "name": r["name"], "protocol": r["protocol"], "verified": r["verified"], "verified_on": r.get("verified_on", "")}
+        rows = [{"id": k, "name": (i18n.remedy(r) if lang == "en" else r)["name"], "protocol": r["protocol"], "verified": r["verified"],
+                 "verified_on": (i18n.remedy(r) if lang == "en" else r).get("verified_on", "")}
                 for k, r in remedies.load_all().items()]
-        return _text("\n".join(f"- {x['id']}：{x['name']}（{'已驗證' if x['verified'] else '未驗證'}）" for x in rows), {"remedies": rows})
+        sep = (": ", " (", ")") if lang == "en" else ("：", "（", "）")
+        return _text("\n".join(f"- {x['id']}{sep[0]}{x['name']}{sep[1]}{m['verified'] if x['verified'] else m['unverified']}{sep[2]}" for x in rows),
+                     {"remedies": rows})
     if name == "analyze_pcap":
         ex = (args["exclude_start"], args["exclude_end"]) if args.get("exclude_start") else None
         if not (args.get("pcap") or args.get("parsed_dir")):
-            return _text("需要 pcap 或 parsed_dir", is_error=True)
+            return _text(m["need_pcap"], is_error=True)
         res = passive.analyze(pcap=args.get("pcap"), parsed_dir=args.get("parsed_dir"), exclude=ex)
         return _text(json.dumps(res, ensure_ascii=False, indent=2), res)
-    return _text(f"未知工具 {name}", is_error=True)
+    return _text(m["unknown"].format(name=name), is_error=True)
 
 
 def handle(msg):
@@ -108,7 +133,7 @@ def handle(msg):
             "protocolVersion": params.get("protocolVersion") or PROTOCOL_DEFAULT,
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "pqc-doctor", "version": __version__},
-            "instructions": "TLS／SSH 後量子金鑰交換檢測與修補建議。" + AUTH_NOTE + INSTRUCTIONS}}
+            "instructions": "Post-quantum key exchange checks for TLS and SSH, with remediation advice." + AUTH_NOTE + " " + INSTRUCTIONS}}
     if method == "ping":
         return {"jsonrpc": "2.0", "id": mid, "result": {}}
     if method == "tools/list":
@@ -117,14 +142,17 @@ def handle(msg):
         try:
             result = call(params.get("name"), params.get("arguments") or {})
         except Exception as e:  # 工具錯誤回給代理人，不中斷伺服器
-            result = _text(f"執行失敗：{e}", is_error=True)
+            result = _text(MSG[DEFAULT_LANG]["failed"].format(err=e), is_error=True)
         return {"jsonrpc": "2.0", "id": mid, "result": result}
     if mid is None:  # notification
         return None
     return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"method not found: {method}"}}
 
 
-def main():
+def main(lang=None):
+    global DEFAULT_LANG
+    if lang in i18n.LANGS:
+        DEFAULT_LANG = lang
     for line in sys.stdin:
         line = line.strip()
         if not line:

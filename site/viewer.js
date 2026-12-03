@@ -1,5 +1,7 @@
 // pqc-doctor 報告檢視器：純前端讀取本機 JSON（schema pqc-doctor/*）或盤點 CSV。
 // 所有內容一律以 textContent 寫入，不把檔案內容當成 HTML 解析；頁面 CSP 禁止任何網路連線。
+// 英文頁（<html lang="en">）的判定標籤來自 strings-en.js（由 site/build.py 從 i18n.py 產生），
+// 判定文字用 JSON 裡的 msg_en、non_cnsa_en（0.4.0 起的報告才有；舊報告退回中文）。
 (function () {
   "use strict";
   var MAX_BYTES = 20 * 1024 * 1024;
@@ -13,6 +15,19 @@
   var COLS = [["type", "類型"], ["target", "目標"], ["status", "金鑰交換"], ["detail", "預設協商"],
     ["hrr", "HRR 行為"], ["cert", "憑證／主機金鑰"], ["non_cnsa", "非 CNSA 項目"], ["software", "軟體（推測）"]];
   var NOTE = "主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。";
+  var T = { title: "PQC 檢測報告", sep: "｜", unverified: "（未經 lab 驗證）", requires: "前提：", note: "注意：", verify: "驗證：",
+    withheld: "另有未經 lab 驗證的建議：", csvEmpty: "CSV 是空的", inventory: "NSA 盤點表", rows: " 筆",
+    notReport: "不是 pqc-doctor 的 JSON 報告（缺 schema 或 results）", file: "檔案：", cannot: "無法顯示 ", colon: "：",
+    tooBig: "檔案超過 20 MB", readFail: "讀取失敗", sample: "範例報告", ncSep: "；" };
+  var EN = document.documentElement.lang === "en" && window.PQC_EN;
+  if (EN) {
+    LEVEL = EN.LEVEL; CNSA_LABEL = EN.CLASS; SSH_KEX = EN.SSH_KEX; HRR = EN.HRR; COLS = EN.COLS; NOTE = EN.SCOPE;
+    T = { title: "PQC scan report", sep: " | ", unverified: " (not verified in the lab)", requires: "Requires: ", note: "Note: ",
+      verify: "Verify: ", withheld: "Further recommendations not yet verified in the lab: ", csvEmpty: "The CSV is empty",
+      inventory: "NSA inventory", rows: " rows", notReport: "Not a pqc-doctor JSON report (schema or results missing)",
+      file: "File: ", cannot: "Cannot show ", colon: ": ", tooBig: "The file is larger than 20 MB", readFail: "Could not read the file",
+      sample: "sample report", ncSep: "; " };
+  }
 
   function el(tag, text, cls) {
     var n = document.createElement(tag);
@@ -25,13 +40,15 @@
   function str(x, d) { return x === undefined || x === null || x === "" ? (d === undefined ? "-" : d) : String(x); }
 
   function row(r) {
-    var v = obj(r.verdict), inv = obj(v.inventory), nc = arr(inv.non_cnsa).join("；") || "-";
-    var c2 = obj(v.cnsa2).label || "-";
+    var v = obj(r.verdict), inv = obj(v.inventory);
+    var nc = arr(EN && Array.isArray(inv.non_cnsa_en) ? inv.non_cnsa_en : inv.non_cnsa).join(T.ncSep) || "-";
+    var c2 = EN ? (EN.CNSA2[obj(v.cnsa2).status] || "-") : (obj(v.cnsa2).label || "-");
     if (r.type === "tls") {
       var d = obj(obj(r.modes)["default"]), leaf = obj(inv.leaf);
-      return { type: "TLS", target: r.label, status: v.kex_label || v.kex,
+      var paren = EN ? [" (", ")"] : ["（", "）"];
+      return { type: "TLS", target: r.label, status: (EN && EN.KEX[v.kex]) || v.kex_label || v.kex,
         detail: str(d.protocol) + " / " + str(d.group), hrr: HRR[v.hrr] || str(v.hrr),
-        cert: leaf.desc ? leaf.desc + "（" + (CNSA_LABEL[leaf["class"]] || leaf["class"]) + "）" : "-",
+        cert: leaf.desc ? leaf.desc + paren[0] + (CNSA_LABEL[leaf["class"]] || leaf["class"]) + paren[1] : "-",
         software: obj(r.fingerprint).primary || "?", non_cnsa: nc, cnsa2: c2 };
     }
     if (r.type === "ssh") {
@@ -62,24 +79,34 @@
     return wrap;
   }
 
+  function localized(rec) {
+    if (!EN) return rec;
+    var en = obj(rec.en), out = {}, k;
+    for (k in rec) if (Object.prototype.hasOwnProperty.call(rec, k)) out[k] = rec[k];
+    for (k in en) if (Object.prototype.hasOwnProperty.call(en, k) && en[k] !== null && en[k] !== "" &&
+      !(Array.isArray(en[k]) && !en[k].length)) out[k] = en[k];
+    return out;
+  }
+
   function recBlock(rec) {
     var f = document.createDocumentFragment();
-    f.appendChild(el("h4", str(rec.name, "") + (rec.verified ? "" : "（未經 lab 驗證）")));
+    rec = localized(rec);
+    f.appendChild(el("h4", str(rec.name, "") + (rec.verified ? "" : T.unverified)));
     f.appendChild(el("p", str(rec.summary, "")));
-    if (rec.requires) f.appendChild(el("p", "前提：" + rec.requires, "mut"));
+    if (rec.requires) f.appendChild(el("p", T.requires + rec.requires, "mut"));
     var ol = el("ol");
     arr(rec.steps).forEach(function (s) { ol.appendChild(el("li", s)); });
     if (ol.childNodes.length) f.appendChild(ol);
     if (typeof rec.snippet === "string" && rec.snippet.trim()) f.appendChild(el("pre", rec.snippet.trim()));
-    arr(rec.pitfalls).forEach(function (p) { f.appendChild(el("p", "注意：" + p, "mut")); });
-    if (rec.verify) f.appendChild(el("p", "驗證：" + rec.verify, "mut"));
+    arr(rec.pitfalls).forEach(function (p) { f.appendChild(el("p", T.note + p, "mut")); });
+    if (rec.verify) f.appendChild(el("p", T.verify + rec.verify, "mut"));
     return f;
   }
 
   function renderReport(env, out) {
     var results = arr(env.results), tools = obj(env.tools);
-    out.appendChild(el("h2", "PQC 檢測報告"));
-    out.appendChild(el("div", [str(env.generated_at), str(tools.openssl), str(tools.ssh)].join("｜"), "mut"));
+    out.appendChild(el("h2", T.title));
+    out.appendChild(el("div", [str(env.generated_at), str(tools.openssl), str(tools.ssh)].join(T.sep), "mut"));
     var cols = COLS.slice();
     if (results.some(function (r) { return r.profile === "cnsa2" || obj(r.verdict).cnsa2; })) cols.push(["cnsa2", "CNSA 2.0"]);
     var rows = results.map(function (r) { var x = row(r); return cols.map(function (c) { return x[c[0]]; }); });
@@ -94,11 +121,12 @@
       var ul = el("ul");
       fs.forEach(function (f) {
         f = obj(f);
-        ul.appendChild(el("li", "[" + (LEVEL[f.level] || str(f.level)) + "] " + str(f.msg, ""), LEVEL[f.level] ? f.level : ""));
+        var msg = EN && f.msg_en ? f.msg_en : f.msg;
+        ul.appendChild(el("li", "[" + (LEVEL[f.level] || str(f.level)) + "] " + str(msg, ""), LEVEL[f.level] ? f.level : ""));
       });
       card.appendChild(ul);
       recs.forEach(function (rec) { card.appendChild(recBlock(obj(rec))); });
-      if (arr(r.withheld).length) card.appendChild(el("p", "另有未經 lab 驗證的建議：" + arr(r.withheld).join(", "), "mut"));
+      if (arr(r.withheld).length) card.appendChild(el("p", T.withheld + arr(r.withheld).join(", "), "mut"));
       out.appendChild(card);
     });
     out.appendChild(el("p", NOTE, "mut"));
@@ -126,10 +154,10 @@
 
   function renderCSV(text, out) {
     var rows = parseCSV(text);
-    if (!rows.length) throw new Error("CSV 是空的");
+    if (!rows.length) throw new Error(T.csvEmpty);
     var head = rows[0], ci = head.indexOf("leaf_class");
-    out.appendChild(el("h2", head.indexOf("non_cnsa") >= 0 && head.indexOf("leaf_class") >= 0 ? "NSA 盤點表" : "CSV"));
-    out.appendChild(el("div", (rows.length - 1) + " 筆", "mut"));
+    out.appendChild(el("h2", head.indexOf("non_cnsa") >= 0 && head.indexOf("leaf_class") >= 0 ? T.inventory : "CSV"));
+    out.appendChild(el("div", (rows.length - 1) + T.rows, "mut"));
     out.appendChild(table(head, rows.slice(1), function (i, j) {
       if (j !== ci) return "";
       var c = rows[i + 1][j];
@@ -144,29 +172,29 @@
       var t = text.replace(/^﻿/, "").trimStart();
       if (t[0] === "{") {
         var env = JSON.parse(t);
-        if (!/^pqc-doctor\//.test(str(env.schema, "")) || !Array.isArray(env.results)) throw new Error("不是 pqc-doctor 的 JSON 報告（缺 schema 或 results）");
+        if (!/^pqc-doctor\//.test(str(env.schema, "")) || !Array.isArray(env.results)) throw new Error(T.notReport);
         renderReport(env, out);
       } else {
         renderCSV(text, out);
       }
-      out.insertBefore(el("p", "檔案：" + name, "mut"), out.firstChild);
+      out.insertBefore(el("p", T.file + name, "mut"), out.firstChild);
     } catch (err) {
       out.textContent = "";
-      msg.textContent = "無法顯示 " + name + "：" + err.message;
+      msg.textContent = T.cannot + name + T.colon + err.message;
     }
   }
 
   function readFile(file) {
     if (!file) return;
-    if (file.size > MAX_BYTES) { document.getElementById("msg").textContent = "檔案超過 20 MB"; return; }
+    if (file.size > MAX_BYTES) { document.getElementById("msg").textContent = T.tooBig; return; }
     var fr = new FileReader();
     fr.onload = function () { show(file.name, String(fr.result)); };
-    fr.onerror = function () { document.getElementById("msg").textContent = "讀取失敗"; };
+    fr.onerror = function () { document.getElementById("msg").textContent = T.readFail; };
     fr.readAsText(file, "utf-8");
   }
 
   function loadSample() {
-    if (window.PQC_SAMPLE) show("範例報告", JSON.stringify(window.PQC_SAMPLE));
+    if (window.PQC_SAMPLE) show(T.sample, JSON.stringify(window.PQC_SAMPLE));
   }
 
   document.addEventListener("DOMContentLoaded", function () {

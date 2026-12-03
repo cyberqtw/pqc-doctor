@@ -15,7 +15,7 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 ## 流程
 
 1. 收集目標：網域、IP:port、SSH 主機。若網站在 CDN 後方，另外問原站 IP，用 `scan_tls` 帶 `sni` 掃原站。
-2. 掃描：TLS 用 `scan_tls`，SSH 用 `scan_ssh`。一次最多 20 個目標。使用者是國家安全系統、國防供應鏈或明確提到 CNSA 2.0 時，加 `profile: "cnsa2"`。
+2. 掃描：TLS 用 `scan_tls`，SSH 用 `scan_ssh`。一次最多 20 個目標。每個工具都可帶 `lang`（`en` 或 `zh`）選回傳文字的語言，不帶時依伺服器語系；回答一律用使用者的語言。使用者是國家安全系統、國防供應鏈或明確提到 CNSA 2.0 時，加 `profile: "cnsa2"`。
 3. 解讀：照「報告規則」整理。
 4. 修補：結果附的 `recommendations` 已依軟體挑好；需要細節時用 `recommend_fix`。
 5. 修補後請使用者重跑同一個掃描確認，結果從非 ML-KEM 變成 `X25519MLKEM768`（SSH 為 `mlkem768x25519-sha256`）才算完成。

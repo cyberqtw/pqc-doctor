@@ -1,4 +1,7 @@
-"""pqc-doctor 命令列。只掃描你有權限檢測的目標。"""
+"""pqc-doctor 命令列。只掃描你有權限檢測的目標。
+
+輸出語言：--lang zh|en；沒有指定時看 LC_ALL、LC_MESSAGES、LANG（zh* 為繁體中文，其他為英文），見 i18n.from_env。
+"""
 
 import argparse
 import json
@@ -6,7 +9,89 @@ import os
 import re
 import sys
 
-from . import passive, probe_tls, remedies, report, scan
+from . import i18n, passive, probe_tls, remedies, report, scan
+
+
+# 說明與訊息。key 對應 argparse help 或 sys.exit／stderr 訊息
+MSG = {
+    "zh": {
+        "desc": "TLS／SSH 後量子金鑰交換檢測與修補建議", "lang": "輸出語言（預設依 LC_ALL／LANG：zh* 為繁體中文，其他為英文）",
+        "json": "輸出 JSON（- 為標準輸出）", "md": "輸出 Markdown", "html": "輸出 HTML", "csv": "輸出 CSV",
+        "inventory": "輸出 NSA 盤點格式的 CSV（金鑰交換、簽章、憑證鏈、非 CNSA 項目）",
+        "profile": "額外檢查：cnsa2＝CNSA 2.0（ML-KEM-1024、AES-256、ML-DSA-87）",
+        "unverified": "顯示尚未經 lab 驗證的修補建議", "workers": "同時掃描數", "file": "目標清單檔",
+        "scan": "TLS 主動握手（預設五種模式，--profile cnsa2 再加兩種）", "targets": "host、host:port 或 https://host:port",
+        "sni": "指定 SNI（掃 IP 或原站時使用）", "timeout": "每次握手逾時秒數",
+        "ssh": "SSH 金鑰交換探測（不登入）", "ssh_targets": "host 或 host:port（預設 22）",
+        "passive": "分析 pcap 或 tshark 抽出的 TSV", "pcap": "pcap 檔", "parsed": "含 clienthello.tsv、serverhello.tsv 的目錄",
+        "ex_start": "排除時段起點（epoch 秒，例如主動測試期間）", "ex_end": "排除時段終點（epoch 秒）",
+        "fix": "查詢修補知識庫", "software": "條目 ID 或軟體名稱，例如 nginx", "list": "列出所有條目",
+        "serve": "啟動網頁服務", "bind": "聽取位址", "port": "聽取埠",
+        "allow": "允許掃描的 CIDR（內部模式）",
+        "public": "公開模式：只檢測網域的 443、需 Turnstile、限次數與額度、寫稽核紀錄",
+        "base_path": "公開模式掛在子路徑時使用，例如 /pqc",
+        "sitekey": "Turnstile site key；secret 由環境變數 PQC_TURNSTILE_SECRET 提供",
+        "no_ts": "停用 Turnstile（只限測試）", "trust_proxy": "信任其 CF-Connecting-IP 的直接連線來源 CIDR，預設只有本機",
+        "budget": "每天實際檢測總數上限", "per_target": "同一網域每天實際檢測上限",
+        "exclude": "排除名單（每行一個網域，含子網域）", "kill": "此檔案存在時暫停檢測",
+        "audit": "稽核紀錄目錄（每天一個 JSONL）", "retention": "稽核紀錄保存天數",
+        "contact": "排除申請與濫用通報的聯絡方式，顯示在條款頁",
+        "public_url": "公開網址（例如 https://pqc.example.com），用於 og:url 與 og:image 的絕對網址",
+        "brand_name": "營運者名稱，顯示在頁首與頁尾", "brand_url": "營運者網站，頁首與頁尾連結",
+        "brand_dir": "品牌素材目錄：logo.(png|jpg|webp) 顯示在頁首與當 favicon，og.png（1200×630）當社群預覽圖",
+        "mcp": "以 stdio 啟動 MCP 伺服器",
+        "wrote": "已寫入 {path}", "no_targets": "沒有目標", "verified": "已驗證", "unverified_tag": "未驗證",
+        "not_found": "找不到 {name}，用 --list 查看", "need_software": "請指定條目，或用 --list 查看",
+        "e_public_allow": "--public 不能與 --allow 同時使用：公開模式一律拒絕內部位址",
+        "e_base": "--base-path 格式為 /pqc 這類路徑",
+        "e_turnstile": "公開模式需要 Turnstile：設定環境變數 PQC_TURNSTILE_SECRET 與 --turnstile-sitekey（只在測試時用 --insecure-no-turnstile）",
+        "e_public_url": "--public-url 格式為 https://pqc.example.com（不含路徑；子路徑用 --base-path）",
+    },
+    "en": {
+        "desc": "Post-quantum key exchange checks for TLS and SSH, with remediation advice",
+        "lang": "output language (default from LC_ALL/LANG: zh* gives Traditional Chinese, anything else English)",
+        "json": "write JSON (- for standard output)", "md": "write Markdown", "html": "write HTML", "csv": "write CSV",
+        "inventory": "write a CSV in NSA inventory format (key exchange, signatures, certificate chain, non-CNSA items)",
+        "profile": "extra checks: cnsa2 = CNSA 2.0 (ML-KEM-1024, AES-256, ML-DSA-87)",
+        "unverified": "also show remediation advice not yet verified in the lab", "workers": "parallel scans", "file": "file with a list of targets",
+        "scan": "active TLS handshakes (five modes by default, two more with --profile cnsa2)", "targets": "host, host:port or https://host:port",
+        "sni": "SNI to send (when scanning an IP address or an origin)", "timeout": "timeout per handshake, in seconds",
+        "ssh": "SSH key exchange probe (no login)", "ssh_targets": "host or host:port (default 22)",
+        "passive": "analyze a pcap or TSV files extracted with tshark", "pcap": "pcap file", "parsed": "directory with clienthello.tsv and serverhello.tsv",
+        "ex_start": "start of a period to exclude (epoch seconds, for example while active tests ran)", "ex_end": "end of the period to exclude (epoch seconds)",
+        "fix": "look up the remediation knowledge base", "software": "entry ID or software name, for example nginx", "list": "list all entries",
+        "serve": "start the web service", "bind": "address to listen on", "port": "port to listen on",
+        "allow": "CIDR allowed as a scan target (internal mode)",
+        "public": "public mode: only port 443 of domain names, requires Turnstile, rate and budget limits, audit log",
+        "base_path": "sub-path when public mode is mounted below the site root, for example /pqc",
+        "sitekey": "Turnstile site key; the secret comes from the environment variable PQC_TURNSTILE_SECRET",
+        "no_ts": "disable Turnstile (testing only)", "trust_proxy": "CIDR of direct peers whose CF-Connecting-IP is trusted; only localhost by default",
+        "budget": "maximum actual scans per day", "per_target": "maximum actual scans per domain per day",
+        "exclude": "exclusion list (one domain per line, subdomains included)", "kill": "pause scanning while this file exists",
+        "audit": "audit log directory (one JSONL file per day)", "retention": "days to keep audit logs",
+        "contact": "contact for opt-out requests and abuse reports, shown on the terms page",
+        "public_url": "public URL (for example https://pqc.example.com), used for absolute og:url and og:image",
+        "brand_name": "operator name, shown in the header and footer", "brand_url": "operator website, linked from the header and footer",
+        "brand_dir": "brand asset directory: logo.(png|jpg|webp) for the header and favicon, og.png (1200x630) for social previews",
+        "mcp": "start the MCP server on stdio",
+        "wrote": "wrote {path}", "no_targets": "no targets", "verified": "verified", "unverified_tag": "unverified",
+        "not_found": "{name} not found; use --list to see the entries", "need_software": "name an entry, or use --list",
+        "e_public_allow": "--public cannot be combined with --allow: public mode always rejects internal addresses",
+        "e_base": "--base-path must be a path such as /pqc",
+        "e_turnstile": "public mode needs Turnstile: set the environment variable PQC_TURNSTILE_SECRET and --turnstile-sitekey (use --insecure-no-turnstile only for testing)",
+        "e_public_url": "--public-url must look like https://pqc.example.com (no path; use --base-path for a sub-path)",
+    },
+}
+
+
+def _lang_from_argv(argv):
+    """在建立 parser 之前決定語言，讓 --help 也用對的語言。"""
+    for i, a in enumerate(argv):
+        if a == "--lang" and i + 1 < len(argv) and argv[i + 1] in i18n.LANGS:
+            return argv[i + 1]
+        if a.startswith("--lang=") and a[7:] in i18n.LANGS:
+            return a[7:]
+    return i18n.from_env()
 
 
 def _load_targets(path, default_port):
@@ -27,9 +112,10 @@ def _load_targets(path, default_port):
 
 def _emit(env, args):
     wrote = False
-    for attr, fn in (("json", lambda e: json.dumps(e, ensure_ascii=False, indent=2)), ("md", report.markdown),
-                     ("html", report.html_report), ("csv", report.to_csv),
-                     ("inventory", report.to_inventory_csv)):
+    lang, m = args.lang, MSG[args.lang]
+    for attr, fn in (("json", lambda e: json.dumps(e, ensure_ascii=False, indent=2)),
+                     ("md", lambda e: report.markdown(e, lang)), ("html", lambda e: report.html_report(e, lang)),
+                     ("csv", lambda e: report.to_csv(e, lang)), ("inventory", lambda e: report.to_inventory_csv(e, lang))):
         path = getattr(args, attr, None)
         if path:
             data = fn(env)
@@ -38,13 +124,13 @@ def _emit(env, args):
                 wrote = True
             else:
                 open(path, "w").write(data)
-                print(f"已寫入 {path}", file=sys.stderr)
+                print(m["wrote"].format(path=path), file=sys.stderr)
     if not wrote:
-        print(report.text(env))
+        print(report.text(env, lang))
 
 
 def cmd_scan(args):
-    probe_tls.require_openssl()
+    probe_tls.require_openssl(args.lang)
     jobs = []
     for t in args.targets:
         h, p = scan.parse_target(t, 443)
@@ -52,7 +138,7 @@ def cmd_scan(args):
     if args.file:
         jobs += _load_targets(args.file, 443)
     if not jobs:
-        sys.exit("沒有目標")
+        sys.exit(MSG[args.lang]["no_targets"])
     env = scan.envelope(scan.run([(scan.tls_one, dict(**j, include_unverified=args.include_unverified, timeout=args.timeout,
                                                       profile=args.profile)) for j in jobs], args.workers))
     _emit(env, args)
@@ -77,28 +163,33 @@ def cmd_passive(args):
 
 
 def cmd_fix(args):
+    m = MSG[args.lang]
     if args.list:
         for rid, r in remedies.load_all().items():
-            print(f"{rid:14s} {'已驗證' if r.get('verified') else '未驗證'}  {r['name']}")
+            name = i18n.remedy(r)["name"] if args.lang == "en" else r["name"]
+            print(f"{rid:21s} {m['verified'] if r.get('verified') else m['unverified_tag']:10s} {name}")
         return
+    if not args.software:
+        sys.exit(m["need_software"])
     r = remedies.get(args.software)
     if not r:
-        sys.exit(f"找不到 {args.software}，用 --list 查看")
-    print(report._md_rec(r))
+        sys.exit(m["not_found"].format(name=args.software))
+    print(report._md_rec(r, args.lang))
 
 
 def cmd_serve(args):
     from . import public, web
+    m = MSG[args.lang]
     pub = None
     if args.public:
         if args.allow:
-            sys.exit("--public 不能與 --allow 同時使用：公開模式一律拒絕內部位址")
+            sys.exit(m["e_public_allow"])
         base = (args.base_path or "").rstrip("/")
         if base and not re.fullmatch(r"(/[A-Za-z0-9._-]+)+", base):
-            sys.exit("--base-path 格式為 /pqc 這類路徑")
+            sys.exit(m["e_base"])
         secret = os.environ.get("PQC_TURNSTILE_SECRET")
         if not (secret and args.turnstile_sitekey) and not args.insecure_no_turnstile:
-            sys.exit("公開模式需要 Turnstile：設定環境變數 PQC_TURNSTILE_SECRET 與 --turnstile-sitekey（只在測試時用 --insecure-no-turnstile）")
+            sys.exit(m["e_turnstile"])
         if args.insecure_no_turnstile:
             secret = None
         guard = public.Guard(daily_budget=args.daily_budget, per_target_day=args.per_target_day,
@@ -106,73 +197,83 @@ def cmd_serve(args):
                              retention_days=args.retention_days, turnstile_secret=secret)
         public_url = (args.public_url or "").rstrip("/")
         if public_url and not re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", public_url):
-            sys.exit("--public-url 格式為 https://pqc.example.com（不含路徑；子路徑用 --base-path）")
+            sys.exit(m["e_public_url"])
         pub = web.PublicConfig(guard, sitekey=args.turnstile_sitekey if secret else None,
                                trusted=args.trust_proxy or ["127.0.0.1/32", "::1/128"], contact=args.contact, base=base,
                                public_url=public_url, brand_name=args.brand_name, brand_url=args.brand_url,
-                               assets=web.load_brand(args.brand_dir))
-    web.serve(args.bind, args.port, args.allow, pub=pub)
+                               assets=web.load_brand(args.brand_dir, args.lang))
+    web.serve(args.bind, args.port, args.allow, pub=pub, lang=args.lang)
 
 
 def cmd_mcp(args):
     from . import mcp_server
-    mcp_server.main()
+    mcp_server.main(args.lang)
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="pqc-doctor", description="TLS／SSH 後量子金鑰交換檢測與修補建議")
+    argv = sys.argv[1:] if argv is None else list(argv)
+    lang = _lang_from_argv(argv)
+    m = MSG[lang]
+    ap = argparse.ArgumentParser(prog="pqc-doctor", description=m["desc"])
+    ap.add_argument("--lang", choices=i18n.LANGS, default=lang, help=m["lang"])
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def outputs(p):
-        p.add_argument("--json"); p.add_argument("--md"); p.add_argument("--html"); p.add_argument("--csv")
-        p.add_argument("--inventory", help="輸出 NSA 盤點格式的 CSV（金鑰交換、簽章、憑證鏈、非 CNSA 項目）")
-        p.add_argument("--profile", choices=scan.PROFILES, help="額外檢查：cnsa2＝CNSA 2.0（ML-KEM-1024、AES-256、ML-DSA-87）")
-        p.add_argument("--include-unverified", action="store_true", help="顯示尚未經 lab 驗證的修補建議")
-        p.add_argument("--workers", type=int, default=6)
-        p.add_argument("-f", "--file", help="目標清單檔")
+    def add(name, key):
+        p = sub.add_parser(name, help=m[key], description=m[key])
+        p.add_argument("--lang", choices=i18n.LANGS, default=argparse.SUPPRESS, help=m["lang"])
+        return p
 
-    p = sub.add_parser("scan", help="TLS 主動握手（預設五種模式，--profile cnsa2 再加兩種）")
-    p.add_argument("targets", nargs="*")
-    p.add_argument("--sni", help="指定 SNI（掃 IP 或原站時使用）")
-    p.add_argument("--timeout", type=int, default=12)
+    def outputs(p):
+        p.add_argument("--json", metavar="PATH", help=m["json"]); p.add_argument("--md", metavar="PATH", help=m["md"])
+        p.add_argument("--html", metavar="PATH", help=m["html"]); p.add_argument("--csv", metavar="PATH", help=m["csv"])
+        p.add_argument("--inventory", metavar="PATH", help=m["inventory"])
+        p.add_argument("--profile", choices=scan.PROFILES, help=m["profile"])
+        p.add_argument("--include-unverified", action="store_true", help=m["unverified"])
+        p.add_argument("--workers", type=int, default=6, help=m["workers"])
+        p.add_argument("-f", "--file", help=m["file"])
+
+    p = add("scan", "scan")
+    p.add_argument("targets", nargs="*", help=m["targets"])
+    p.add_argument("--sni", help=m["sni"])
+    p.add_argument("--timeout", type=int, default=12, help=m["timeout"])
     outputs(p); p.set_defaults(fn=cmd_scan)
 
-    p = sub.add_parser("ssh", help="SSH 金鑰交換探測（不登入）")
-    p.add_argument("targets", nargs="*")
+    p = add("ssh", "ssh")
+    p.add_argument("targets", nargs="*", help=m["ssh_targets"])
     outputs(p); p.set_defaults(fn=cmd_ssh)
 
-    p = sub.add_parser("passive", help="分析 pcap 或 tshark 抽出的 TSV")
+    p = add("passive", "passive")
     g = p.add_mutually_exclusive_group(required=True)
-    g.add_argument("--pcap"); g.add_argument("--parsed", help="含 clienthello.tsv、serverhello.tsv 的目錄")
-    p.add_argument("--exclude-start", type=float); p.add_argument("--exclude-end", type=float)
+    g.add_argument("--pcap", help=m["pcap"]); g.add_argument("--parsed", help=m["parsed"])
+    p.add_argument("--exclude-start", type=float, help=m["ex_start"]); p.add_argument("--exclude-end", type=float, help=m["ex_end"])
     p.set_defaults(fn=cmd_passive)
 
-    p = sub.add_parser("fix", help="查詢修補知識庫")
-    p.add_argument("software", nargs="?"); p.add_argument("--list", action="store_true")
+    p = add("fix", "fix")
+    p.add_argument("software", nargs="?", help=m["software"]); p.add_argument("--list", action="store_true", help=m["list"])
     p.set_defaults(fn=cmd_fix)
 
-    p = sub.add_parser("serve", help="啟動網頁服務")
-    p.add_argument("--bind", default="127.0.0.1"); p.add_argument("--port", type=int, default=8792)
-    p.add_argument("--allow", action="append", default=[], help="允許掃描的 CIDR（內部模式）")
-    p.add_argument("--public", action="store_true", help="公開模式：只檢測網域的 443、需 Turnstile、限次數與額度、寫稽核紀錄")
-    p.add_argument("--base-path", default="", help="公開模式掛在子路徑時使用，例如 /pqc")
-    p.add_argument("--turnstile-sitekey", help="Turnstile site key；secret 由環境變數 PQC_TURNSTILE_SECRET 提供")
-    p.add_argument("--insecure-no-turnstile", action="store_true", help="停用 Turnstile（只限測試）")
-    p.add_argument("--trust-proxy", action="append", help="信任其 CF-Connecting-IP 的直接連線來源 CIDR，預設只有本機")
-    p.add_argument("--daily-budget", type=int, default=500, help="每天實際檢測總數上限")
-    p.add_argument("--per-target-day", type=int, default=10, help="同一網域每天實際檢測上限")
-    p.add_argument("--exclude-file", help="排除名單（每行一個網域，含子網域）")
-    p.add_argument("--kill-file", help="此檔案存在時暫停檢測")
-    p.add_argument("--audit-dir", help="稽核紀錄目錄（每天一個 JSONL）")
-    p.add_argument("--retention-days", type=int, default=30, help="稽核紀錄保存天數")
-    p.add_argument("--contact", default="", help="排除申請與濫用通報的聯絡方式，顯示在條款頁")
-    p.add_argument("--public-url", default="", help="公開網址（例如 https://pqc.example.com），用於 og:url 與 og:image 的絕對網址")
-    p.add_argument("--brand-name", default="", help="營運者名稱，顯示在頁首與頁尾")
-    p.add_argument("--brand-url", default="", help="營運者網站，頁首與頁尾連結")
-    p.add_argument("--brand-dir", help="品牌素材目錄：logo.(png|jpg|webp) 顯示在頁首與當 favicon，og.png（1200×630）當社群預覽圖")
+    p = add("serve", "serve")
+    p.add_argument("--bind", default="127.0.0.1", help=m["bind"]); p.add_argument("--port", type=int, default=8792, help=m["port"])
+    p.add_argument("--allow", action="append", default=[], help=m["allow"])
+    p.add_argument("--public", action="store_true", help=m["public"])
+    p.add_argument("--base-path", default="", help=m["base_path"])
+    p.add_argument("--turnstile-sitekey", help=m["sitekey"])
+    p.add_argument("--insecure-no-turnstile", action="store_true", help=m["no_ts"])
+    p.add_argument("--trust-proxy", action="append", help=m["trust_proxy"])
+    p.add_argument("--daily-budget", type=int, default=500, help=m["budget"])
+    p.add_argument("--per-target-day", type=int, default=10, help=m["per_target"])
+    p.add_argument("--exclude-file", help=m["exclude"])
+    p.add_argument("--kill-file", help=m["kill"])
+    p.add_argument("--audit-dir", help=m["audit"])
+    p.add_argument("--retention-days", type=int, default=30, help=m["retention"])
+    p.add_argument("--contact", default="", help=m["contact"])
+    p.add_argument("--public-url", default="", help=m["public_url"])
+    p.add_argument("--brand-name", default="", help=m["brand_name"])
+    p.add_argument("--brand-url", default="", help=m["brand_url"])
+    p.add_argument("--brand-dir", help=m["brand_dir"])
     p.set_defaults(fn=cmd_serve)
 
-    p = sub.add_parser("mcp", help="以 stdio 啟動 MCP 伺服器")
+    p = add("mcp", "mcp")
     p.set_defaults(fn=cmd_mcp)
 
     args = ap.parse_args(argv)

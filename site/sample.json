@@ -1,875 +1,997 @@
 {
- "schema": "pqc-doctor/2",
- "generated_at": "2026-12-03T03:54:20+00:00",
- "tools": {
-  "openssl": "OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)",
-  "ssh": "OpenSSH_10.3p1, OpenSSL 3.5.9 29 Sep 2026"
- },
- "results": [
-  {
-   "type": "tls",
-   "label": "nginx.org:443",
-   "host": "nginx.org",
-   "port": 443,
-   "sni": "nginx.org",
-   "profile": "cnsa2",
-   "modes": {
-    "default": {
-     "ok": true,
-     "protocol": "TLSv1.2",
-     "cipher": "ECDHE-ECDSA-AES256-GCM-SHA384",
-     "group": "X25519",
-     "group_class": "classical",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "http/1.1",
-     "error": null
-    },
-    "pqc_only": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "classical_only": {
-     "ok": true,
-     "protocol": "TLSv1.2",
-     "cipher": "ECDHE-ECDSA-AES256-GCM-SHA384",
-     "group": "X25519",
-     "group_class": "classical",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "http/1.1",
-     "error": null
-    },
-    "hrr": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "tls12_dhe": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "cnsa2_kex": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "cnsa2_cipher": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:918:SSL alert nu"
-    }
-   },
-   "cert": {
-    "subject": "CN=nginx.org",
-    "issuer": "C=US, O=Let's Encrypt, CN=YE1",
-    "not_after": "Jan 13 12:15:38 2027 GMT",
-    "key_alg": "EC",
-    "key_bits": 256,
-    "curve": "P-256",
-    "sig_alg": "ecdsa-with-SHA384",
-    "pqc_signature": false
-   },
-   "chain": [
-    {
-     "subject": "C=US, O=Let's Encrypt, CN=YE1",
-     "issuer": "C=US, O=ISRG, CN=Root YE",
-     "not_after": "Sep  2 23:59:59 2028 GMT",
-     "key_alg": "EC",
-     "key_bits": 384,
-     "curve": "P-384",
-     "sig_alg": "ecdsa-with-SHA384",
-     "pqc_signature": false
-    },
-    {
-     "subject": "C=US, O=ISRG, CN=Root YE",
-     "issuer": "C=US, O=Internet Security Research Group, CN=ISRG Root X2",
-     "not_after": "Sep  2 23:59:59 2032 GMT",
-     "key_alg": "EC",
-     "key_bits": 384,
-     "curve": "P-384",
-     "sig_alg": "ecdsa-with-SHA384",
-     "pqc_signature": false
-    },
-    {
-     "subject": "C=US, O=Internet Security Research Group, CN=ISRG Root X2",
-     "issuer": "C=US, O=Internet Security Research Group, CN=ISRG Root X1",
-     "not_after": "Sep  2 23:59:59 2032 GMT",
-     "key_alg": "EC",
-     "key_bits": 384,
-     "curve": "P-384",
-     "sig_alg": "sha256WithRSAEncryption",
-     "pqc_signature": false
-    }
-   ],
-   "fingerprint": {
-    "candidates": [
-     {
-      "software": "nginx",
-      "version": "1.31.8",
-      "evidence": "Server: nginx/1.31.8"
-     }
-    ],
-    "primary": "nginx",
-    "version": "1.31.8",
-    "os_hint": null,
-    "behind_cdn": false
-   },
-   "verdict": {
-    "kex": "no_pqc",
-    "kex_label": "不支援 ML-KEM 混合群組",
-    "protocol_floor": "tls12",
-    "hrr": "n/a",
-    "negotiated_default": "X25519",
-    "cert": {
-     "subject": "CN=nginx.org",
-     "issuer": "C=US, O=Let's Encrypt, CN=YE1",
-     "not_after": "Jan 13 12:15:38 2027 GMT",
-     "key_alg": "EC",
-     "key_bits": 256,
-     "curve": "P-256",
-     "sig_alg": "ecdsa-with-SHA384",
-     "pqc_signature": false
-    },
-    "findings": [
-     {
-      "level": "high",
-      "code": "tls12_floor",
-      "msg": "伺服器只協商 TLS 1.2。TLS 1.2 無法承載混合 ML-KEM 群組，必須先升級到 TLS 1.3。"
-     },
-     {
-      "level": "medium",
-      "code": "cert_non_cnsa",
-      "msg": "憑證公鑰是 EC P-256，屬 CNSA 1.0 與 2.0 都未核准的演算法（P-384、P-521 以外的橢圓曲線）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。"
-     },
-     {
-      "level": "high",
-      "code": "cnsa2_kex",
-      "msg": "CNSA 2.0 要求 ML-KEM-1024：只提供 SecP384r1MLKEM1024 與 MLKEM1024 時無法握手。OpenSSL 3.5 的預設群組不含這兩個，需要明確設定。"
-     },
-     {
-      "level": "medium",
-      "code": "cnsa2_cipher",
-      "msg": "CNSA 2.0 要求 AES-256：只提供 TLS 1.3 的 TLS_AES_256_GCM_SHA384 時無法握手。"
-     }
-    ],
-    "cnsa2": {
-     "status": "not_ready",
-     "label": "不符合",
-     "kex": false,
-     "kex_group": null,
-     "aes256": false,
-     "cert": "no"
-    },
-    "inventory": {
-     "protocol": "TLSv1.2",
-     "kex_negotiated": "X25519",
-     "pqc_groups_accepted": [],
-     "handshake_sig": "ecdsa_secp256r1_sha256",
-     "leaf": {
-      "desc": "EC P-256",
-      "class": "flagged",
-      "reason": "P-384、P-521 以外的橢圓曲線"
-     },
-     "chain": [
-      {
-       "cn": "YE1",
-       "desc": "EC P-384",
-       "class": "transitional",
-       "reason": ""
-      },
-      {
-       "cn": "Root YE",
-       "desc": "EC P-384",
-       "class": "transitional",
-       "reason": ""
-      },
-      {
-       "cn": "ISRG Root X2",
-       "desc": "EC P-384",
-       "class": "transitional",
-       "reason": ""
-      }
-     ],
-     "tls12_dhe": null,
-     "non_cnsa": [
-      "金鑰交換 X25519（Curve25519／Curve448 金鑰交換）",
-      "憑證 EC P-256（P-384、P-521 以外的橢圓曲線）"
-     ],
-     "cnsa2": "not_ready"
-    }
-   },
-   "recommendations": [
-    {
-     "id": "nginx",
-     "name": "nginx",
-     "detect": [
-      "nginx",
-      "openresty"
-     ],
-     "protocol": "tls",
-     "verified": true,
-     "verified_on": "2026-11-24 lab：nginx:alpine（OpenSSL 3.5.9）預設、寫死、套用片段三案；Ubuntu 24.04 套件版預設不支援且片段使 nginx -t 失敗",
-     "summary": "nginx 本身不實作金鑰交換，是否支援 ML-KEM 取決於連結的 TLS 函式庫：OpenSSL 3.5 以上（或 BoringSSL、AWS-LC）。ssl_ecdh_curve 預設 auto 會沿用函式庫預設清單。",
-     "requires": "nginx 連結 OpenSSL 3.5 以上；用 `nginx -V 2>&1 | grep -i openssl` 確認 built with 與 running with 兩個版本",
-     "steps": [
-      "確認 `nginx -V` 顯示的 OpenSSL 版本。3.0 到 3.4 都不支援 ML-KEM，必須換用連結 OpenSSL 3.5 的套件或作業系統（例如 Debian 13、Alpine 3.22 以上）。",
-      "搜尋設定裡的 `ssl_ecdh_curve`。Mozilla 設定產生器等範本常寫死 `X25519:prime256v1:secp384r1`，會蓋掉函式庫預設，要把 X25519MLKEM768 加在最前面，或刪掉這行改回 auto。",
-      "確認 `ssl_protocols` 包含 TLSv1.3。",
-      "`nginx -t` 後 reload，再用本工具重測。"
-     ],
-     "snippet": "# http 或 server 區塊\nssl_protocols TLSv1.2 TLSv1.3;\nssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;\n",
-     "pitfalls": [
-      "OpenSSL 3.0 不認得 X25519MLKEM768 這個名稱，`nginx -t` 會失敗；先升函式庫再改設定。",
-      "前面有 CDN、負載平衡器或 TLS 檢測設備時，訪客實際握手的是前端設備，原站要另外測。"
-     ],
-     "verify": "pqc-doctor scan <host>",
-     "sources": [
-      "https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve"
-     ]
-    },
-    {
-     "id": "nginx-cnsa2",
-     "name": "nginx：CNSA 2.0（ML-KEM-1024）",
-     "detect": [
-      "nginx",
-      "openresty"
-     ],
-     "protocol": "tls-cnsa2",
-     "verified": true,
-     "verified_on": "2026-12-03 lab：nginx:alpine（OpenSSL 3.5.9）預設不接受只給 SecP384r1MLKEM1024／MLKEM1024 的握手；套用片段後協商 SecP384r1MLKEM1024",
-     "summary": "OpenSSL 3.5 的預設群組不含 ML-KEM-1024。CNSA 2.0 要求 ML-KEM-1024，必須在 ssl_ecdh_curve 明確加入 SecP384r1MLKEM1024。",
-     "requires": "nginx 連結 OpenSSL 3.5 以上",
-     "steps": [
-      "把 SecP384r1MLKEM1024 放在 ssl_ecdh_curve 第一位，後面保留 X25519MLKEM768 與傳統群組給一般用戶端。",
-      "確認 ssl_protocols 含 TLSv1.3。TLS 1.3 的 TLS_AES_256_GCM_SHA384 在 OpenSSL 預設即啟用。",
-      "`nginx -t` 後 reload，用 `pqc-doctor scan <host> --profile cnsa2` 重測。"
-     ],
-     "snippet": "ssl_protocols TLSv1.2 TLSv1.3;\nssl_ecdh_curve SecP384r1MLKEM1024:X25519MLKEM768:X25519:prime256v1:secp384r1;\n",
-     "pitfalls": [
-      "lab 實測套用片段後，OpenSSL 3.5 預設用戶端仍協商 X25519MLKEM768，一般用戶端不受影響。",
-      "CNSA 2.0 另外要求 ML-DSA-87 憑證，公開 CA 目前無法提供，金鑰交換符合不等於整體符合。"
-     ],
-     "verify": "pqc-doctor scan <host> --profile cnsa2",
-     "sources": [
-      "https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve",
-      "https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF"
-     ]
-    }
-   ],
-   "withheld": []
+  "schema": "pqc-doctor/2",
+  "generated_at": "2026-12-03T08:47:01+00:00",
+  "tools": {
+    "openssl": "OpenSSL 3.5.9 29 Sep 2026 (Library: OpenSSL 3.5.9 29 Sep 2026)",
+    "ssh": "OpenSSH_10.3p1, OpenSSL 3.5.9 29 Sep 2026"
   },
-  {
-   "type": "tls",
-   "label": "github.com:443",
-   "host": "github.com",
-   "port": 443,
-   "sni": "github.com",
-   "profile": "cnsa2",
-   "modes": {
-    "default": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_128_GCM_SHA256",
-     "group": "X25519",
-     "group_class": "classical",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    },
-    "pqc_only": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "classical_only": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_128_GCM_SHA256",
-     "group": "X25519",
-     "group_class": "classical",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    },
-    "hrr": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_128_GCM_SHA256",
-     "group": "X25519",
-     "group_class": "classical",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    },
-    "tls12_dhe": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "cnsa2_kex": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "cnsa2_cipher": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_256_GCM_SHA384",
-     "group": "X25519",
-     "group_class": "classical",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    }
-   },
-   "cert": {
-    "subject": "CN=github.com",
-    "issuer": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36",
-    "not_after": "Jan 27 23:59:59 2027 GMT",
-    "key_alg": "EC",
-    "key_bits": 256,
-    "curve": "P-256",
-    "sig_alg": "ecdsa-with-SHA256",
-    "pqc_signature": false
-   },
-   "chain": [
+  "results": [
     {
-     "subject": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36",
-     "issuer": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication Root E46",
-     "not_after": "Mar 21 23:59:59 2036 GMT",
-     "key_alg": "EC",
-     "key_bits": 256,
-     "curve": "P-256",
-     "sig_alg": "ecdsa-with-SHA384",
-     "pqc_signature": false
-    },
-    {
-     "subject": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication Root E46",
-     "issuer": "C=US, ST=New Jersey, L=Jersey City, O=The USERTRUST Network, CN=USERTrust ECC Certification Authority",
-     "not_after": "Jan 18 23:59:59 2038 GMT",
-     "key_alg": "EC",
-     "key_bits": 384,
-     "curve": "P-384",
-     "sig_alg": "ecdsa-with-SHA384",
-     "pqc_signature": false
-    }
-   ],
-   "fingerprint": {
-    "candidates": [],
-    "primary": null,
-    "version": null,
-    "os_hint": null,
-    "behind_cdn": false
-   },
-   "verdict": {
-    "kex": "no_pqc",
-    "kex_label": "不支援 ML-KEM 混合群組",
-    "protocol_floor": "tls13",
-    "hrr": "accepts_classical_share",
-    "negotiated_default": "X25519",
-    "cert": {
-     "subject": "CN=github.com",
-     "issuer": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36",
-     "not_after": "Jan 27 23:59:59 2027 GMT",
-     "key_alg": "EC",
-     "key_bits": 256,
-     "curve": "P-256",
-     "sig_alg": "ecdsa-with-SHA256",
-     "pqc_signature": false
-    },
-    "findings": [
-     {
-      "level": "high",
-      "code": "no_mlkem",
-      "msg": "TLS 1.3 已啟用但不接受 X25519MLKEM768。通常是 TLS 函式庫太舊（OpenSSL 3.5 以前、Go 1.24 以前）或群組清單被明確寫死。混合金鑰交換的群組定義見 RFC 10024。"
-     },
-     {
-      "level": "medium",
-      "code": "cert_non_cnsa",
-      "msg": "憑證公鑰是 EC P-256，屬 CNSA 1.0 與 2.0 都未核准的演算法（P-384、P-521 以外的橢圓曲線）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。"
-     },
-     {
-      "level": "info",
-      "code": "chain_non_cnsa",
-      "msg": "伺服器送出的上層憑證（中繼或根）含非 CNSA 金鑰：Sectigo Public Server Authentication CA DV E36（EC P-256）。公開 CA 的憑證鏈由 CA 決定；私有 PKI 應以 RSA 3072 或 P-384 以上重新簽發。"
-     },
-     {
-      "level": "high",
-      "code": "cnsa2_kex",
-      "msg": "CNSA 2.0 要求 ML-KEM-1024：只提供 SecP384r1MLKEM1024 與 MLKEM1024 時無法握手。OpenSSL 3.5 的預設群組不含這兩個，需要明確設定。"
-     }
-    ],
-    "cnsa2": {
-     "status": "not_ready",
-     "label": "不符合",
-     "kex": false,
-     "kex_group": null,
-     "aes256": true,
-     "cert": "no"
-    },
-    "inventory": {
-     "protocol": "TLSv1.3",
-     "kex_negotiated": "X25519",
-     "pqc_groups_accepted": [],
-     "handshake_sig": "ecdsa_secp256r1_sha256",
-     "leaf": {
-      "desc": "EC P-256",
-      "class": "flagged",
-      "reason": "P-384、P-521 以外的橢圓曲線"
-     },
-     "chain": [
-      {
-       "cn": "Sectigo Public Server Authentication CA DV E36",
-       "desc": "EC P-256",
-       "class": "flagged",
-       "reason": "P-384、P-521 以外的橢圓曲線"
+      "type": "tls",
+      "label": "nginx.org:443",
+      "host": "nginx.org",
+      "port": 443,
+      "sni": "nginx.org",
+      "profile": "cnsa2",
+      "modes": {
+        "default": {
+          "ok": true,
+          "protocol": "TLSv1.2",
+          "cipher": "ECDHE-ECDSA-AES256-GCM-SHA384",
+          "group": "X25519",
+          "group_class": "classical",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "http/1.1",
+          "error": null
+        },
+        "pqc_only": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "classical_only": {
+          "ok": true,
+          "protocol": "TLSv1.2",
+          "cipher": "ECDHE-ECDSA-AES256-GCM-SHA384",
+          "group": "X25519",
+          "group_class": "classical",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "http/1.1",
+          "error": null
+        },
+        "hrr": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "tls12_dhe": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "cnsa2_kex": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "cnsa2_cipher": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:tlsv1 alert protocol version:ssl/record/rec_layer_s3.c:918:SSL alert nu"
+        }
       },
-      {
-       "cn": "Sectigo Public Server Authentication Root E46",
-       "desc": "EC P-384",
-       "class": "transitional",
-       "reason": ""
-      }
-     ],
-     "tls12_dhe": null,
-     "non_cnsa": [
-      "金鑰交換 X25519（Curve25519／Curve448 金鑰交換）",
-      "憑證 EC P-256（P-384、P-521 以外的橢圓曲線）",
-      "上層憑證 Sectigo Public Server Authentication CA DV E36 EC P-256（P-384、P-521 以外的橢圓曲線）"
-     ],
-     "cnsa2": "not_ready"
-    }
-   },
-   "recommendations": [
-    {
-     "id": "generic-tls",
-     "name": "未辨識的 TLS 伺服器",
-     "verified": true,
-     "verified_on": "通則",
-     "summary": "無法由回應辨識伺服器軟體。是否支援 ML-KEM 取決於它使用的 TLS 函式庫版本與群組設定。",
-     "steps": [
-      "確認服務使用的 TLS 函式庫：OpenSSL 3.5 以上、Go 1.24 以上、BoringSSL／AWS-LC 近期版本預設支援 X25519MLKEM768。",
-      "若前面有負載平衡器或 WAF，先確認訪客實際握手的是哪一台。",
-      "設定中若有寫死群組或曲線清單，把 X25519MLKEM768 加在最前面。"
-     ],
-     "snippet": "",
-     "pitfalls": [],
-     "verify": "pqc-doctor scan <host>",
-     "sources": []
-    }
-   ],
-   "withheld": []
-  },
-  {
-   "type": "tls",
-   "label": "cloudflare.com:443",
-   "host": "cloudflare.com",
-   "port": 443,
-   "sni": "cloudflare.com",
-   "profile": "cnsa2",
-   "modes": {
-    "default": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_256_GCM_SHA384",
-     "group": "X25519MLKEM768",
-     "group_class": "mlkem",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    },
-    "pqc_only": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_256_GCM_SHA384",
-     "group": "X25519MLKEM768",
-     "group_class": "mlkem",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    },
-    "classical_only": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_256_GCM_SHA384",
-     "group": "X25519",
-     "group_class": "classical",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    },
-    "hrr": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_256_GCM_SHA384",
-     "group": "X25519MLKEM768",
-     "group_class": "mlkem",
-     "hrr": true,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    },
-    "tls12_dhe": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "cnsa2_kex": {
-     "ok": false,
-     "protocol": null,
-     "cipher": null,
-     "group": null,
-     "group_class": null,
-     "hrr": false,
-     "peer_sig": null,
-     "server_key_bits": null,
-     "alpn": null,
-     "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
-    },
-    "cnsa2_cipher": {
-     "ok": true,
-     "protocol": "TLSv1.3",
-     "cipher": "TLS_AES_256_GCM_SHA384",
-     "group": "X25519MLKEM768",
-     "group_class": "mlkem",
-     "hrr": false,
-     "peer_sig": "ecdsa_secp256r1_sha256",
-     "server_key_bits": 256,
-     "alpn": "h2",
-     "error": null
-    }
-   },
-   "cert": {
-    "subject": "CN=cloudflare.com",
-    "issuer": "C=US, O=Google Trust Services, CN=WE1",
-    "not_after": "Feb  1 23:47:08 2027 GMT",
-    "key_alg": "EC",
-    "key_bits": 256,
-    "curve": "P-256",
-    "sig_alg": "ecdsa-with-SHA256",
-    "pqc_signature": false
-   },
-   "chain": [
-    {
-     "subject": "C=US, O=Google Trust Services, CN=WE1",
-     "issuer": "C=US, O=Google Trust Services LLC, CN=GTS Root R4",
-     "not_after": "Feb 20 14:00:00 2029 GMT",
-     "key_alg": "EC",
-     "key_bits": 256,
-     "curve": "P-256",
-     "sig_alg": "ecdsa-with-SHA384",
-     "pqc_signature": false
-    },
-    {
-     "subject": "C=US, O=Google Trust Services LLC, CN=GTS Root R4",
-     "issuer": "C=BE, O=GlobalSign nv-sa, OU=Root CA, CN=GlobalSign Root CA",
-     "not_after": "Jan 28 00:00:42 2028 GMT",
-     "key_alg": "EC",
-     "key_bits": 384,
-     "curve": "P-384",
-     "sig_alg": "sha256WithRSAEncryption",
-     "pqc_signature": false
-    }
-   ],
-   "fingerprint": {
-    "candidates": [
-     {
-      "software": "cloudflare",
-      "version": null,
-      "evidence": "server: cloudflare"
-     }
-    ],
-    "primary": "cloudflare",
-    "version": null,
-    "os_hint": null,
-    "behind_cdn": true
-   },
-   "verdict": {
-    "kex": "pqc_default",
-    "kex_label": "預設協商 ML-KEM",
-    "protocol_floor": "tls13",
-    "hrr": "upgrade_via_hrr",
-    "negotiated_default": "X25519MLKEM768",
-    "cert": {
-     "subject": "CN=cloudflare.com",
-     "issuer": "C=US, O=Google Trust Services, CN=WE1",
-     "not_after": "Feb  1 23:47:08 2027 GMT",
-     "key_alg": "EC",
-     "key_bits": 256,
-     "curve": "P-256",
-     "sig_alg": "ecdsa-with-SHA256",
-     "pqc_signature": false
-    },
-    "findings": [
-     {
-      "level": "medium",
-      "code": "cert_non_cnsa",
-      "msg": "憑證公鑰是 EC P-256，屬 CNSA 1.0 與 2.0 都未核准的演算法（P-384、P-521 以外的橢圓曲線）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。這是 CDN 邊緣的憑證，金鑰類型由 CDN 決定。"
-     },
-     {
-      "level": "info",
-      "code": "chain_non_cnsa",
-      "msg": "伺服器送出的上層憑證（中繼或根）含非 CNSA 金鑰：WE1（EC P-256）。公開 CA 的憑證鏈由 CA 決定；私有 PKI 應以 RSA 3072 或 P-384 以上重新簽發。"
-     },
-     {
-      "level": "info",
-      "code": "behind_cdn",
-      "msg": "回應來自 CDN 邊緣（Cloudflare）。結果代表訪客到邊緣這一段，CDN 回源到原站的連線需要另外檢查原站。"
-     },
-     {
-      "level": "high",
-      "code": "cnsa2_kex",
-      "msg": "CNSA 2.0 要求 ML-KEM-1024：只提供 SecP384r1MLKEM1024 與 MLKEM1024 時無法握手。OpenSSL 3.5 的預設群組不含這兩個，需要明確設定。"
-     }
-    ],
-    "cnsa2": {
-     "status": "not_ready",
-     "label": "不符合",
-     "kex": false,
-     "kex_group": null,
-     "aes256": true,
-     "cert": "no"
-    },
-    "inventory": {
-     "protocol": "TLSv1.3",
-     "kex_negotiated": "X25519MLKEM768",
-     "pqc_groups_accepted": [
-      "X25519MLKEM768"
-     ],
-     "handshake_sig": "ecdsa_secp256r1_sha256",
-     "leaf": {
-      "desc": "EC P-256",
-      "class": "flagged",
-      "reason": "P-384、P-521 以外的橢圓曲線"
-     },
-     "chain": [
-      {
-       "cn": "WE1",
-       "desc": "EC P-256",
-       "class": "flagged",
-       "reason": "P-384、P-521 以外的橢圓曲線"
+      "cert": {
+        "subject": "CN=nginx.org",
+        "issuer": "C=US, O=Let's Encrypt, CN=YE1",
+        "not_after": "Jan 13 12:15:38 2027 GMT",
+        "key_alg": "EC",
+        "key_bits": 256,
+        "curve": "P-256",
+        "sig_alg": "ecdsa-with-SHA384",
+        "pqc_signature": false
       },
-      {
-       "cn": "GTS Root R4",
-       "desc": "EC P-384",
-       "class": "transitional",
-       "reason": ""
-      }
-     ],
-     "tls12_dhe": null,
-     "non_cnsa": [
-      "憑證 EC P-256（P-384、P-521 以外的橢圓曲線）",
-      "上層憑證 WE1 EC P-256（P-384、P-521 以外的橢圓曲線）"
-     ],
-     "cnsa2": "not_ready"
-    }
-   },
-   "recommendations": [
-    {
-     "id": "cloudflare",
-     "name": "Cloudflare（CDN 前端）",
-     "detect": [
-      "cloudflare"
-     ],
-     "protocol": "tls",
-     "verified": true,
-     "verified_on": "2026-11-23 cyberq.tw 實測（ExtraHop 文章）",
-     "summary": "Cloudflare 邊緣對訪客預設協商 X25519MLKEM768，不需設定。要處理的是 Cloudflare 回源到原站這一段。",
-     "requires": "",
-     "steps": [
-      "訪客到邊緣這一段已支援，不需動作。",
-      "用本工具直接掃描原站 IP（帶正確 SNI）確認原站狀態，原站不支援時依原站軟體處理。",
-      "原站若只接受 Cloudflare IP，掃描要在允許的網段執行，或在原站本機以 127.0.0.1 測。"
-     ],
-     "snippet": "",
-     "pitfalls": [
-      "掃網域名稱只會得到邊緣結果，不能代表原站。"
-     ],
-     "verify": "pqc-doctor scan <origin-ip>:443 --sni <host>",
-     "sources": [
-      "https://developers.cloudflare.com/ssl/post-quantum-cryptography/"
-     ]
-    }
-   ],
-   "withheld": []
-  },
-  {
-   "type": "ssh",
-   "ok": true,
-   "banner": "eb0202c0",
-   "negotiated_kex": "mlkem768x25519-sha256",
-   "negotiated_class": "mlkem",
-   "host_key_alg": "ssh-ed25519",
-   "server_kex": [
-    "mlkem768x25519-sha256",
-    "sntrup761x25519-sha512",
-    "sntrup761x25519-sha512@openssh.com",
-    "curve25519-sha256",
-    "curve25519-sha256@libssh.org",
-    "ecdh-sha2-nistp256",
-    "ecdh-sha2-nistp384",
-    "ecdh-sha2-nistp521",
-    "diffie-hellman-group-exchange-sha256"
-   ],
-   "server_hostkeys": [
-    "ssh-ed25519",
-    "ecdsa-sha2-nistp256",
-    "rsa-sha2-512",
-    "rsa-sha2-256",
-    "ssh-rsa"
-   ],
-   "server_mlkem": [
-    "mlkem768x25519-sha256"
-   ],
-   "server_sntrup": [
-    "sntrup761x25519-sha512",
-    "sntrup761x25519-sha512@openssh.com"
-   ],
-   "error": null,
-   "label": "github.com:22",
-   "host": "github.com",
-   "port": 22,
-   "fingerprint": {
-    "primary": null,
-    "version": null,
-    "os_hint": null,
-    "candidates": [
-     {
-      "software": "unknown",
-      "version": null,
-      "evidence": "eb0202c0"
-     }
-    ]
-   },
-   "verdict": {
-    "kex": "pqc_mlkem",
-    "negotiated": "mlkem768x25519-sha256",
-    "hostkey": "flagged",
-    "findings": [
-     {
-      "level": "medium",
-      "code": "ssh_hostkey_non_cnsa",
-      "msg": "伺服器的主機金鑰演算法含 CNSA 1.0 與 2.0 都未核准的項目：ssh-ed25519（EdDSA）, ecdsa-sha2-nistp256（P-384、P-521 以外的橢圓曲線）, ssh-rsa（SHA-1 簽章）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。OpenSSH 10.6 已支援 ssh-mldsa44-ed25519 主機金鑰（ML-DSA-44 與 Ed25519 混合），可以先加入、保留舊金鑰相容舊用戶端。"
-     },
-     {
-      "level": "high",
-      "code": "cnsa2_ssh_kex",
-      "msg": "CNSA 2.0 要求 ML-KEM-1024（mlkem1024nistp384-sha384），伺服器沒有提供。OpenSSH 10.6 也還沒有這個演算法。"
-     }
-    ],
-    "cnsa2": {
-     "status": "not_ready",
-     "label": "不符合",
-     "kex": false,
-     "hostkey_mldsa87": false
+      "chain": [
+        {
+          "subject": "C=US, O=Let's Encrypt, CN=YE1",
+          "issuer": "C=US, O=ISRG, CN=Root YE",
+          "not_after": "Sep  2 23:59:59 2028 GMT",
+          "key_alg": "EC",
+          "key_bits": 384,
+          "curve": "P-384",
+          "sig_alg": "ecdsa-with-SHA384",
+          "pqc_signature": false
+        },
+        {
+          "subject": "C=US, O=ISRG, CN=Root YE",
+          "issuer": "C=US, O=Internet Security Research Group, CN=ISRG Root X2",
+          "not_after": "Sep  2 23:59:59 2032 GMT",
+          "key_alg": "EC",
+          "key_bits": 384,
+          "curve": "P-384",
+          "sig_alg": "ecdsa-with-SHA384",
+          "pqc_signature": false
+        },
+        {
+          "subject": "C=US, O=Internet Security Research Group, CN=ISRG Root X2",
+          "issuer": "C=US, O=Internet Security Research Group, CN=ISRG Root X1",
+          "not_after": "Sep  2 23:59:59 2032 GMT",
+          "key_alg": "EC",
+          "key_bits": 384,
+          "curve": "P-384",
+          "sig_alg": "sha256WithRSAEncryption",
+          "pqc_signature": false
+        }
+      ],
+      "fingerprint": {
+        "candidates": [
+          {
+            "software": "nginx",
+            "version": "1.31.8",
+            "evidence": "Server: nginx/1.31.8"
+          }
+        ],
+        "primary": "nginx",
+        "version": "1.31.8",
+        "os_hint": null,
+        "behind_cdn": false
+      },
+      "verdict": {
+        "kex": "no_pqc",
+        "kex_label": "不支援 ML-KEM 混合群組",
+        "protocol_floor": "tls12",
+        "hrr": "n/a",
+        "negotiated_default": "X25519",
+        "cert": {
+          "subject": "CN=nginx.org",
+          "issuer": "C=US, O=Let's Encrypt, CN=YE1",
+          "not_after": "Jan 13 12:15:38 2027 GMT",
+          "key_alg": "EC",
+          "key_bits": 256,
+          "curve": "P-256",
+          "sig_alg": "ecdsa-with-SHA384",
+          "pqc_signature": false
+        },
+        "findings": [
+          {
+            "level": "high",
+            "code": "tls12_floor",
+            "msg": "伺服器只協商 TLS 1.2。TLS 1.2 無法承載混合 ML-KEM 群組，必須先升級到 TLS 1.3。",
+            "msg_en": "The server only negotiates TLS 1.2. TLS 1.2 cannot carry hybrid ML-KEM groups; upgrade to TLS 1.3 first."
+          },
+          {
+            "level": "medium",
+            "code": "cert_non_cnsa",
+            "msg": "憑證公鑰是 EC P-256，屬 CNSA 1.0 與 2.0 都未核准的演算法（P-384、P-521 以外的橢圓曲線）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。",
+            "args": {
+              "desc": "EC P-256",
+              "reason": "P-384、P-521 以外的橢圓曲線",
+              "cdn": false
+            },
+            "msg_en": "The certificate public key is EC P-256, an algorithm approved by neither CNSA 1.0 nor CNSA 2.0 (elliptic curve other than P-384 or P-521). The NSA December 2026 advisory asks organizations to inventory these items; this is a compliance classification, not a claim that the algorithm is broken. Public CAs do not issue ML-DSA certificates yet; consider switching to a P-384 or RSA 3072 key and make sure it can be rotated quickly. For private PKI, evaluate ML-DSA."
+          },
+          {
+            "level": "high",
+            "code": "cnsa2_kex",
+            "msg": "CNSA 2.0 要求 ML-KEM-1024：只提供 SecP384r1MLKEM1024 與 MLKEM1024 時無法握手。OpenSSL 3.5 的預設群組不含這兩個，需要明確設定。",
+            "msg_en": "CNSA 2.0 requires ML-KEM-1024: the handshake fails when only SecP384r1MLKEM1024 and MLKEM1024 are offered. OpenSSL 3.5's default groups include neither, so they must be configured explicitly."
+          },
+          {
+            "level": "medium",
+            "code": "cnsa2_cipher",
+            "msg": "CNSA 2.0 要求 AES-256：只提供 TLS 1.3 的 TLS_AES_256_GCM_SHA384 時無法握手。",
+            "msg_en": "CNSA 2.0 requires AES-256: the handshake fails when only TLS 1.3 TLS_AES_256_GCM_SHA384 is offered."
+          }
+        ],
+        "cnsa2": {
+          "status": "not_ready",
+          "label": "不符合",
+          "kex": false,
+          "kex_group": null,
+          "aes256": false,
+          "cert": "no"
+        },
+        "inventory": {
+          "protocol": "TLSv1.2",
+          "kex_negotiated": "X25519",
+          "pqc_groups_accepted": [],
+          "handshake_sig": "ecdsa_secp256r1_sha256",
+          "leaf": {
+            "desc": "EC P-256",
+            "class": "flagged",
+            "reason": "P-384、P-521 以外的橢圓曲線"
+          },
+          "chain": [
+            {
+              "cn": "YE1",
+              "desc": "EC P-384",
+              "class": "transitional",
+              "reason": ""
+            },
+            {
+              "cn": "Root YE",
+              "desc": "EC P-384",
+              "class": "transitional",
+              "reason": ""
+            },
+            {
+              "cn": "ISRG Root X2",
+              "desc": "EC P-384",
+              "class": "transitional",
+              "reason": ""
+            }
+          ],
+          "tls12_dhe": null,
+          "non_cnsa": [
+            "金鑰交換 X25519（Curve25519／Curve448 金鑰交換）",
+            "憑證 EC P-256（P-384、P-521 以外的橢圓曲線）"
+          ],
+          "cnsa2": "not_ready",
+          "non_cnsa_en": [
+            "Key exchange X25519 (Curve25519/Curve448 key exchange)",
+            "Certificate EC P-256 (elliptic curve other than P-384 or P-521)"
+          ]
+        }
+      },
+      "recommendations": [
+        {
+          "id": "nginx",
+          "name": "nginx",
+          "detect": [
+            "nginx",
+            "openresty"
+          ],
+          "protocol": "tls",
+          "verified": true,
+          "verified_on": "2026-11-24 lab：nginx:alpine（OpenSSL 3.5.9）預設、寫死、套用片段三案；Ubuntu 24.04 套件版預設不支援且片段使 nginx -t 失敗",
+          "summary": "nginx 本身不實作金鑰交換，是否支援 ML-KEM 取決於連結的 TLS 函式庫：OpenSSL 3.5 以上（或 BoringSSL、AWS-LC）。ssl_ecdh_curve 預設 auto 會沿用函式庫預設清單。",
+          "requires": "nginx 連結 OpenSSL 3.5 以上；用 `nginx -V 2>&1 | grep -i openssl` 確認 built with 與 running with 兩個版本",
+          "steps": [
+            "確認 `nginx -V` 顯示的 OpenSSL 版本。3.0 到 3.4 都不支援 ML-KEM，必須換用連結 OpenSSL 3.5 的套件或作業系統（例如 Debian 13、Alpine 3.22 以上）。",
+            "搜尋設定裡的 `ssl_ecdh_curve`。Mozilla 設定產生器等範本常寫死 `X25519:prime256v1:secp384r1`，會蓋掉函式庫預設，要把 X25519MLKEM768 加在最前面，或刪掉這行改回 auto。",
+            "確認 `ssl_protocols` 包含 TLSv1.3。",
+            "`nginx -t` 後 reload，再用本工具重測。"
+          ],
+          "snippet": "# http 或 server 區塊\nssl_protocols TLSv1.2 TLSv1.3;\nssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;\n",
+          "pitfalls": [
+            "OpenSSL 3.0 不認得 X25519MLKEM768 這個名稱，`nginx -t` 會失敗；先升函式庫再改設定。",
+            "前面有 CDN、負載平衡器或 TLS 檢測設備時，訪客實際握手的是前端設備，原站要另外測。"
+          ],
+          "verify": "pqc-doctor scan <host>",
+          "sources": [
+            "https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve"
+          ],
+          "en": {
+            "verified_on": "2026-11-24 lab: nginx:alpine (OpenSSL 3.5.9), three cases: default, hard-coded, snippet applied; the Ubuntu 24.04 distribution package does not support it by default and the snippet makes nginx -t fail",
+            "summary": "nginx itself does not implement key exchange; ML-KEM support depends on the TLS library it is linked against: OpenSSL 3.5 or later (or BoringSSL, AWS-LC). The ssl_ecdh_curve default, auto, follows the library default list.",
+            "requires": "nginx linked against OpenSSL 3.5 or later; confirm both the built with and running with versions using `nginx -V 2>&1 | grep -i openssl`",
+            "steps": [
+              "Confirm the OpenSSL version shown by `nginx -V`. OpenSSL 3.0 to 3.4 do not support ML-KEM; switch to a package or operating system linked against OpenSSL 3.5 (for example Debian 13, Alpine 3.22 or later).",
+              "Search the configuration for `ssl_ecdh_curve`. Templates such as the Mozilla configuration generator often hard-code `X25519:prime256v1:secp384r1`, which overrides the library default; put X25519MLKEM768 first, or delete the line to go back to auto.",
+              "Confirm `ssl_protocols` includes TLSv1.3.",
+              "Run `nginx -t`, reload, then retest with this tool."
+            ],
+            "snippet": "# http or server block\nssl_protocols TLSv1.2 TLSv1.3;\nssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;\n",
+            "pitfalls": [
+              "OpenSSL 3.0 does not recognize the name X25519MLKEM768, so `nginx -t` fails; upgrade the library before changing the configuration.",
+              "When a CDN, load balancer or TLS inspection device sits in front, visitors actually handshake with the front device; test the origin separately."
+            ]
+          }
+        },
+        {
+          "id": "nginx-cnsa2",
+          "name": "nginx：CNSA 2.0（ML-KEM-1024）",
+          "detect": [
+            "nginx",
+            "openresty"
+          ],
+          "protocol": "tls-cnsa2",
+          "verified": true,
+          "verified_on": "2026-12-03 lab：nginx:alpine（OpenSSL 3.5.9）預設不接受只給 SecP384r1MLKEM1024／MLKEM1024 的握手；套用片段後協商 SecP384r1MLKEM1024",
+          "summary": "OpenSSL 3.5 的預設群組不含 ML-KEM-1024。CNSA 2.0 要求 ML-KEM-1024，必須在 ssl_ecdh_curve 明確加入 SecP384r1MLKEM1024。",
+          "requires": "nginx 連結 OpenSSL 3.5 以上",
+          "steps": [
+            "把 SecP384r1MLKEM1024 放在 ssl_ecdh_curve 第一位，後面保留 X25519MLKEM768 與傳統群組給一般用戶端。",
+            "確認 ssl_protocols 含 TLSv1.3。TLS 1.3 的 TLS_AES_256_GCM_SHA384 在 OpenSSL 預設即啟用。",
+            "`nginx -t` 後 reload，用 `pqc-doctor scan <host> --profile cnsa2` 重測。"
+          ],
+          "snippet": "ssl_protocols TLSv1.2 TLSv1.3;\nssl_ecdh_curve SecP384r1MLKEM1024:X25519MLKEM768:X25519:prime256v1:secp384r1;\n",
+          "pitfalls": [
+            "lab 實測套用片段後，OpenSSL 3.5 預設用戶端仍協商 X25519MLKEM768，一般用戶端不受影響。",
+            "CNSA 2.0 另外要求 ML-DSA-87 憑證，公開 CA 目前無法提供，金鑰交換符合不等於整體符合。"
+          ],
+          "verify": "pqc-doctor scan <host> --profile cnsa2",
+          "sources": [
+            "https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve",
+            "https://media.defense.gov/2022/Sep/07/2003071836/-1/-1/0/CSI_CNSA_2.0_FAQ_.PDF"
+          ],
+          "en": {
+            "name": "nginx: CNSA 2.0 (ML-KEM-1024)",
+            "verified_on": "2026-12-03 lab: nginx:alpine (OpenSSL 3.5.9) does not accept a handshake that offers only SecP384r1MLKEM1024/MLKEM1024 by default; after applying the snippet it negotiates SecP384r1MLKEM1024",
+            "summary": "The OpenSSL 3.5 default groups do not include ML-KEM-1024. CNSA 2.0 requires ML-KEM-1024, so SecP384r1MLKEM1024 must be added explicitly in ssl_ecdh_curve.",
+            "requires": "nginx linked against OpenSSL 3.5 or later",
+            "steps": [
+              "Put SecP384r1MLKEM1024 first in ssl_ecdh_curve, and keep X25519MLKEM768 and the traditional groups after it for ordinary clients.",
+              "Confirm ssl_protocols includes TLSv1.3. TLS_AES_256_GCM_SHA384 for TLS 1.3 is enabled by default in OpenSSL.",
+              "Run `nginx -t`, reload, then retest with `pqc-doctor scan <host> --profile cnsa2`."
+            ],
+            "pitfalls": [
+              "In the lab, after applying the snippet, OpenSSL 3.5 default clients still negotiate X25519MLKEM768, so ordinary clients are not affected.",
+              "CNSA 2.0 also requires an ML-DSA-87 certificate, which public CAs cannot currently provide; a compliant key exchange does not mean overall compliance."
+            ]
+          }
+        }
+      ],
+      "withheld": []
     },
-    "inventory": {
-     "kex_negotiated": "mlkem768x25519-sha256",
-     "pqc_kex_offered": [
-      "mlkem768x25519-sha256",
-      "sntrup761x25519-sha512",
-      "sntrup761x25519-sha512@openssh.com"
-     ],
-     "hostkeys": [
-      "ssh-ed25519",
-      "ecdsa-sha2-nistp256",
-      "rsa-sha2-512",
-      "rsa-sha2-256",
-      "ssh-rsa"
-     ],
-     "non_cnsa": [
-      "主機金鑰 ssh-ed25519（EdDSA）",
-      "主機金鑰 ecdsa-sha2-nistp256（P-384、P-521 以外的橢圓曲線）",
-      "主機金鑰 ssh-rsa（SHA-1 簽章）"
-     ],
-     "cnsa2": "not_ready"
+    {
+      "type": "tls",
+      "label": "github.com:443",
+      "host": "github.com",
+      "port": 443,
+      "sni": "github.com",
+      "profile": "cnsa2",
+      "modes": {
+        "default": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_128_GCM_SHA256",
+          "group": "X25519",
+          "group_class": "classical",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        },
+        "pqc_only": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "classical_only": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_128_GCM_SHA256",
+          "group": "X25519",
+          "group_class": "classical",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        },
+        "hrr": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_128_GCM_SHA256",
+          "group": "X25519",
+          "group_class": "classical",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        },
+        "tls12_dhe": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "cnsa2_kex": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "cnsa2_cipher": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "group": "X25519",
+          "group_class": "classical",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        }
+      },
+      "cert": {
+        "subject": "CN=github.com",
+        "issuer": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36",
+        "not_after": "Jan 27 23:59:59 2027 GMT",
+        "key_alg": "EC",
+        "key_bits": 256,
+        "curve": "P-256",
+        "sig_alg": "ecdsa-with-SHA256",
+        "pqc_signature": false
+      },
+      "chain": [
+        {
+          "subject": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36",
+          "issuer": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication Root E46",
+          "not_after": "Mar 21 23:59:59 2036 GMT",
+          "key_alg": "EC",
+          "key_bits": 256,
+          "curve": "P-256",
+          "sig_alg": "ecdsa-with-SHA384",
+          "pqc_signature": false
+        },
+        {
+          "subject": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication Root E46",
+          "issuer": "C=US, ST=New Jersey, L=Jersey City, O=The USERTRUST Network, CN=USERTrust ECC Certification Authority",
+          "not_after": "Jan 18 23:59:59 2038 GMT",
+          "key_alg": "EC",
+          "key_bits": 384,
+          "curve": "P-384",
+          "sig_alg": "ecdsa-with-SHA384",
+          "pqc_signature": false
+        }
+      ],
+      "fingerprint": {
+        "candidates": [],
+        "primary": null,
+        "version": null,
+        "os_hint": null,
+        "behind_cdn": false
+      },
+      "verdict": {
+        "kex": "no_pqc",
+        "kex_label": "不支援 ML-KEM 混合群組",
+        "protocol_floor": "tls13",
+        "hrr": "accepts_classical_share",
+        "negotiated_default": "X25519",
+        "cert": {
+          "subject": "CN=github.com",
+          "issuer": "C=GB, O=Sectigo Limited, CN=Sectigo Public Server Authentication CA DV E36",
+          "not_after": "Jan 27 23:59:59 2027 GMT",
+          "key_alg": "EC",
+          "key_bits": 256,
+          "curve": "P-256",
+          "sig_alg": "ecdsa-with-SHA256",
+          "pqc_signature": false
+        },
+        "findings": [
+          {
+            "level": "high",
+            "code": "no_mlkem",
+            "msg": "TLS 1.3 已啟用但不接受 X25519MLKEM768。通常是 TLS 函式庫太舊（OpenSSL 3.5 以前、Go 1.24 以前）或群組清單被明確寫死。混合金鑰交換的群組定義見 RFC 10024。",
+            "msg_en": "TLS 1.3 is enabled but X25519MLKEM768 is not accepted. Usually the TLS library is too old (before OpenSSL 3.5 or Go 1.24) or the group list is hard-coded. Hybrid key exchange groups are defined in RFC 10024."
+          },
+          {
+            "level": "medium",
+            "code": "cert_non_cnsa",
+            "msg": "憑證公鑰是 EC P-256，屬 CNSA 1.0 與 2.0 都未核准的演算法（P-384、P-521 以外的橢圓曲線）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。",
+            "args": {
+              "desc": "EC P-256",
+              "reason": "P-384、P-521 以外的橢圓曲線",
+              "cdn": false
+            },
+            "msg_en": "The certificate public key is EC P-256, an algorithm approved by neither CNSA 1.0 nor CNSA 2.0 (elliptic curve other than P-384 or P-521). The NSA December 2026 advisory asks organizations to inventory these items; this is a compliance classification, not a claim that the algorithm is broken. Public CAs do not issue ML-DSA certificates yet; consider switching to a P-384 or RSA 3072 key and make sure it can be rotated quickly. For private PKI, evaluate ML-DSA."
+          },
+          {
+            "level": "info",
+            "code": "chain_non_cnsa",
+            "msg": "伺服器送出的上層憑證（中繼或根）含非 CNSA 金鑰：Sectigo Public Server Authentication CA DV E36（EC P-256）。公開 CA 的憑證鏈由 CA 決定；私有 PKI 應以 RSA 3072 或 P-384 以上重新簽發。",
+            "args": {
+              "chain": [
+                [
+                  "Sectigo Public Server Authentication CA DV E36",
+                  "EC P-256"
+                ]
+              ]
+            },
+            "msg_en": "Upper certificates sent by the server (intermediate or root) use non-CNSA keys: Sectigo Public Server Authentication CA DV E36 (EC P-256). Public CA chains are decided by the CA; private PKI should reissue them with RSA 3072 or P-384 or stronger."
+          },
+          {
+            "level": "high",
+            "code": "cnsa2_kex",
+            "msg": "CNSA 2.0 要求 ML-KEM-1024：只提供 SecP384r1MLKEM1024 與 MLKEM1024 時無法握手。OpenSSL 3.5 的預設群組不含這兩個，需要明確設定。",
+            "msg_en": "CNSA 2.0 requires ML-KEM-1024: the handshake fails when only SecP384r1MLKEM1024 and MLKEM1024 are offered. OpenSSL 3.5's default groups include neither, so they must be configured explicitly."
+          }
+        ],
+        "cnsa2": {
+          "status": "not_ready",
+          "label": "不符合",
+          "kex": false,
+          "kex_group": null,
+          "aes256": true,
+          "cert": "no"
+        },
+        "inventory": {
+          "protocol": "TLSv1.3",
+          "kex_negotiated": "X25519",
+          "pqc_groups_accepted": [],
+          "handshake_sig": "ecdsa_secp256r1_sha256",
+          "leaf": {
+            "desc": "EC P-256",
+            "class": "flagged",
+            "reason": "P-384、P-521 以外的橢圓曲線"
+          },
+          "chain": [
+            {
+              "cn": "Sectigo Public Server Authentication CA DV E36",
+              "desc": "EC P-256",
+              "class": "flagged",
+              "reason": "P-384、P-521 以外的橢圓曲線"
+            },
+            {
+              "cn": "Sectigo Public Server Authentication Root E46",
+              "desc": "EC P-384",
+              "class": "transitional",
+              "reason": ""
+            }
+          ],
+          "tls12_dhe": null,
+          "non_cnsa": [
+            "金鑰交換 X25519（Curve25519／Curve448 金鑰交換）",
+            "憑證 EC P-256（P-384、P-521 以外的橢圓曲線）",
+            "上層憑證 Sectigo Public Server Authentication CA DV E36 EC P-256（P-384、P-521 以外的橢圓曲線）"
+          ],
+          "cnsa2": "not_ready",
+          "non_cnsa_en": [
+            "Key exchange X25519 (Curve25519/Curve448 key exchange)",
+            "Certificate EC P-256 (elliptic curve other than P-384 or P-521)",
+            "Upper certificate Sectigo Public Server Authentication CA DV E36 EC P-256 (elliptic curve other than P-384 or P-521)"
+          ]
+        }
+      },
+      "recommendations": [
+        {
+          "id": "generic-tls",
+          "name": "未辨識的 TLS 伺服器",
+          "verified": true,
+          "verified_on": "通則",
+          "summary": "無法由回應辨識伺服器軟體。是否支援 ML-KEM 取決於它使用的 TLS 函式庫版本與群組設定。",
+          "steps": [
+            "確認服務使用的 TLS 函式庫：OpenSSL 3.5 以上、Go 1.24 以上、BoringSSL／AWS-LC 近期版本預設支援 X25519MLKEM768。",
+            "若前面有負載平衡器或 WAF，先確認訪客實際握手的是哪一台。",
+            "設定中若有寫死群組或曲線清單，把 X25519MLKEM768 加在最前面。"
+          ],
+          "snippet": "",
+          "pitfalls": [],
+          "verify": "pqc-doctor scan <host>",
+          "sources": [],
+          "en": {
+            "name": "Unidentified TLS server",
+            "verified_on": "General guidance",
+            "summary": "The server software could not be identified from the response. ML-KEM support depends on the version of the TLS library it uses and its group configuration.",
+            "steps": [
+              "Check which TLS library the service uses: OpenSSL 3.5 or later, Go 1.24 or later, and recent BoringSSL/AWS-LC support X25519MLKEM768 by default.",
+              "If a load balancer or WAF sits in front, first confirm which device visitors actually handshake with.",
+              "If the configuration hard-codes a group or curve list, put X25519MLKEM768 first."
+            ]
+          }
+        }
+      ],
+      "withheld": []
+    },
+    {
+      "type": "tls",
+      "label": "cloudflare.com:443",
+      "host": "cloudflare.com",
+      "port": 443,
+      "sni": "cloudflare.com",
+      "profile": "cnsa2",
+      "modes": {
+        "default": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "group": "X25519MLKEM768",
+          "group_class": "mlkem",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        },
+        "pqc_only": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "group": "X25519MLKEM768",
+          "group_class": "mlkem",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        },
+        "classical_only": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "group": "X25519",
+          "group_class": "classical",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        },
+        "hrr": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "group": "X25519MLKEM768",
+          "group_class": "mlkem",
+          "hrr": true,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        },
+        "tls12_dhe": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "cnsa2_kex": {
+          "ok": false,
+          "protocol": null,
+          "cipher": null,
+          "group": null,
+          "group_class": null,
+          "hrr": false,
+          "peer_sig": null,
+          "server_key_bits": null,
+          "alpn": null,
+          "error": "SSL routines:ssl3_read_bytes:ssl/tls alert handshake failure:ssl/record/rec_layer_s3.c:918:SSL alert"
+        },
+        "cnsa2_cipher": {
+          "ok": true,
+          "protocol": "TLSv1.3",
+          "cipher": "TLS_AES_256_GCM_SHA384",
+          "group": "X25519MLKEM768",
+          "group_class": "mlkem",
+          "hrr": false,
+          "peer_sig": "ecdsa_secp256r1_sha256",
+          "server_key_bits": 256,
+          "alpn": "h2",
+          "error": null
+        }
+      },
+      "cert": {
+        "subject": "CN=cloudflare.com",
+        "issuer": "C=US, O=Google Trust Services, CN=WE1",
+        "not_after": "Feb  1 23:47:08 2027 GMT",
+        "key_alg": "EC",
+        "key_bits": 256,
+        "curve": "P-256",
+        "sig_alg": "ecdsa-with-SHA256",
+        "pqc_signature": false
+      },
+      "chain": [
+        {
+          "subject": "C=US, O=Google Trust Services, CN=WE1",
+          "issuer": "C=US, O=Google Trust Services LLC, CN=GTS Root R4",
+          "not_after": "Feb 20 14:00:00 2029 GMT",
+          "key_alg": "EC",
+          "key_bits": 256,
+          "curve": "P-256",
+          "sig_alg": "ecdsa-with-SHA384",
+          "pqc_signature": false
+        },
+        {
+          "subject": "C=US, O=Google Trust Services LLC, CN=GTS Root R4",
+          "issuer": "C=BE, O=GlobalSign nv-sa, OU=Root CA, CN=GlobalSign Root CA",
+          "not_after": "Jan 28 00:00:42 2028 GMT",
+          "key_alg": "EC",
+          "key_bits": 384,
+          "curve": "P-384",
+          "sig_alg": "sha256WithRSAEncryption",
+          "pqc_signature": false
+        }
+      ],
+      "fingerprint": {
+        "candidates": [
+          {
+            "software": "cloudflare",
+            "version": null,
+            "evidence": "server: cloudflare"
+          }
+        ],
+        "primary": "cloudflare",
+        "version": null,
+        "os_hint": null,
+        "behind_cdn": true
+      },
+      "verdict": {
+        "kex": "pqc_default",
+        "kex_label": "預設協商 ML-KEM",
+        "protocol_floor": "tls13",
+        "hrr": "upgrade_via_hrr",
+        "negotiated_default": "X25519MLKEM768",
+        "cert": {
+          "subject": "CN=cloudflare.com",
+          "issuer": "C=US, O=Google Trust Services, CN=WE1",
+          "not_after": "Feb  1 23:47:08 2027 GMT",
+          "key_alg": "EC",
+          "key_bits": 256,
+          "curve": "P-256",
+          "sig_alg": "ecdsa-with-SHA256",
+          "pqc_signature": false
+        },
+        "findings": [
+          {
+            "level": "medium",
+            "code": "cert_non_cnsa",
+            "msg": "憑證公鑰是 EC P-256，屬 CNSA 1.0 與 2.0 都未核准的演算法（P-384、P-521 以外的橢圓曲線）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。公開 CA 目前沒有 ML-DSA 憑證，可先改用 P-384 或 RSA 3072 金鑰並確保能快速輪替；私有 PKI 評估 ML-DSA。這是 CDN 邊緣的憑證，金鑰類型由 CDN 決定。",
+            "args": {
+              "desc": "EC P-256",
+              "reason": "P-384、P-521 以外的橢圓曲線",
+              "cdn": true
+            },
+            "msg_en": "The certificate public key is EC P-256, an algorithm approved by neither CNSA 1.0 nor CNSA 2.0 (elliptic curve other than P-384 or P-521). The NSA December 2026 advisory asks organizations to inventory these items; this is a compliance classification, not a claim that the algorithm is broken. Public CAs do not issue ML-DSA certificates yet; consider switching to a P-384 or RSA 3072 key and make sure it can be rotated quickly. For private PKI, evaluate ML-DSA. This is the CDN edge certificate; its key type is chosen by the CDN."
+          },
+          {
+            "level": "info",
+            "code": "chain_non_cnsa",
+            "msg": "伺服器送出的上層憑證（中繼或根）含非 CNSA 金鑰：WE1（EC P-256）。公開 CA 的憑證鏈由 CA 決定；私有 PKI 應以 RSA 3072 或 P-384 以上重新簽發。",
+            "args": {
+              "chain": [
+                [
+                  "WE1",
+                  "EC P-256"
+                ]
+              ]
+            },
+            "msg_en": "Upper certificates sent by the server (intermediate or root) use non-CNSA keys: WE1 (EC P-256). Public CA chains are decided by the CA; private PKI should reissue them with RSA 3072 or P-384 or stronger."
+          },
+          {
+            "level": "info",
+            "code": "behind_cdn",
+            "msg": "回應來自 CDN 邊緣（Cloudflare）。結果代表訪客到邊緣這一段，CDN 回源到原站的連線需要另外檢查原站。",
+            "msg_en": "The response comes from a CDN edge (Cloudflare). The result covers the visitor-to-edge leg; the CDN's connection back to the origin needs to be checked on the origin separately."
+          },
+          {
+            "level": "high",
+            "code": "cnsa2_kex",
+            "msg": "CNSA 2.0 要求 ML-KEM-1024：只提供 SecP384r1MLKEM1024 與 MLKEM1024 時無法握手。OpenSSL 3.5 的預設群組不含這兩個，需要明確設定。",
+            "msg_en": "CNSA 2.0 requires ML-KEM-1024: the handshake fails when only SecP384r1MLKEM1024 and MLKEM1024 are offered. OpenSSL 3.5's default groups include neither, so they must be configured explicitly."
+          }
+        ],
+        "cnsa2": {
+          "status": "not_ready",
+          "label": "不符合",
+          "kex": false,
+          "kex_group": null,
+          "aes256": true,
+          "cert": "no"
+        },
+        "inventory": {
+          "protocol": "TLSv1.3",
+          "kex_negotiated": "X25519MLKEM768",
+          "pqc_groups_accepted": [
+            "X25519MLKEM768"
+          ],
+          "handshake_sig": "ecdsa_secp256r1_sha256",
+          "leaf": {
+            "desc": "EC P-256",
+            "class": "flagged",
+            "reason": "P-384、P-521 以外的橢圓曲線"
+          },
+          "chain": [
+            {
+              "cn": "WE1",
+              "desc": "EC P-256",
+              "class": "flagged",
+              "reason": "P-384、P-521 以外的橢圓曲線"
+            },
+            {
+              "cn": "GTS Root R4",
+              "desc": "EC P-384",
+              "class": "transitional",
+              "reason": ""
+            }
+          ],
+          "tls12_dhe": null,
+          "non_cnsa": [
+            "憑證 EC P-256（P-384、P-521 以外的橢圓曲線）",
+            "上層憑證 WE1 EC P-256（P-384、P-521 以外的橢圓曲線）"
+          ],
+          "cnsa2": "not_ready",
+          "non_cnsa_en": [
+            "Certificate EC P-256 (elliptic curve other than P-384 or P-521)",
+            "Upper certificate WE1 EC P-256 (elliptic curve other than P-384 or P-521)"
+          ]
+        }
+      },
+      "recommendations": [
+        {
+          "id": "cloudflare",
+          "name": "Cloudflare（CDN 前端）",
+          "detect": [
+            "cloudflare"
+          ],
+          "protocol": "tls",
+          "verified": true,
+          "verified_on": "2026-11-23 cyberq.tw 實測（ExtraHop 文章）",
+          "summary": "Cloudflare 邊緣對訪客預設協商 X25519MLKEM768，不需設定。要處理的是 Cloudflare 回源到原站這一段。",
+          "requires": "",
+          "steps": [
+            "訪客到邊緣這一段已支援，不需動作。",
+            "用本工具直接掃描原站 IP（帶正確 SNI）確認原站狀態，原站不支援時依原站軟體處理。",
+            "原站若只接受 Cloudflare IP，掃描要在允許的網段執行，或在原站本機以 127.0.0.1 測。"
+          ],
+          "snippet": "",
+          "pitfalls": [
+            "掃網域名稱只會得到邊緣結果，不能代表原站。"
+          ],
+          "verify": "pqc-doctor scan <origin-ip>:443 --sni <host>",
+          "sources": [
+            "https://developers.cloudflare.com/ssl/post-quantum-cryptography/"
+          ],
+          "en": {
+            "name": "Cloudflare (CDN edge)",
+            "verified_on": "2026-11-23 tested on cyberq.tw (ExtraHop article)",
+            "summary": "The Cloudflare edge negotiates X25519MLKEM768 with visitors by default; no configuration is needed. What you need to handle is the leg from Cloudflare back to the origin.",
+            "requires": "",
+            "steps": [
+              "The visitor-to-edge leg is already supported; no action is needed.",
+              "Scan the origin IP directly with this tool (with the correct SNI) to check the origin. If the origin does not support it, handle it according to the origin software.",
+              "If the origin only accepts Cloudflare IPs, run the scan from an allowed network range, or test from the origin itself via 127.0.0.1."
+            ],
+            "pitfalls": [
+              "Scanning the domain name only gives the edge result and does not represent the origin."
+            ]
+          }
+        }
+      ],
+      "withheld": []
+    },
+    {
+      "type": "ssh",
+      "ok": true,
+      "banner": "eb0202c0",
+      "negotiated_kex": "mlkem768x25519-sha256",
+      "negotiated_class": "mlkem",
+      "host_key_alg": "ssh-ed25519",
+      "server_kex": [
+        "mlkem768x25519-sha256",
+        "sntrup761x25519-sha512",
+        "sntrup761x25519-sha512@openssh.com",
+        "curve25519-sha256",
+        "curve25519-sha256@libssh.org",
+        "ecdh-sha2-nistp256",
+        "ecdh-sha2-nistp384",
+        "ecdh-sha2-nistp521",
+        "diffie-hellman-group-exchange-sha256"
+      ],
+      "server_hostkeys": [
+        "ssh-ed25519",
+        "ecdsa-sha2-nistp256",
+        "rsa-sha2-512",
+        "rsa-sha2-256",
+        "ssh-rsa"
+      ],
+      "server_mlkem": [
+        "mlkem768x25519-sha256"
+      ],
+      "server_sntrup": [
+        "sntrup761x25519-sha512",
+        "sntrup761x25519-sha512@openssh.com"
+      ],
+      "error": null,
+      "label": "github.com:22",
+      "host": "github.com",
+      "port": 22,
+      "fingerprint": {
+        "primary": null,
+        "version": null,
+        "os_hint": null,
+        "candidates": [
+          {
+            "software": "unknown",
+            "version": null,
+            "evidence": "eb0202c0"
+          }
+        ]
+      },
+      "verdict": {
+        "kex": "pqc_mlkem",
+        "negotiated": "mlkem768x25519-sha256",
+        "hostkey": "flagged",
+        "findings": [
+          {
+            "level": "medium",
+            "code": "ssh_hostkey_non_cnsa",
+            "msg": "伺服器的主機金鑰演算法含 CNSA 1.0 與 2.0 都未核准的項目：ssh-ed25519（EdDSA）, ecdsa-sha2-nistp256（P-384、P-521 以外的橢圓曲線）, ssh-rsa（SHA-1 簽章）。NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。OpenSSH 10.6 已支援 ssh-mldsa44-ed25519 主機金鑰（ML-DSA-44 與 Ed25519 混合），可以先加入、保留舊金鑰相容舊用戶端。",
+            "args": {
+              "flagged": [
+                [
+                  "ssh-ed25519",
+                  "EdDSA"
+                ],
+                [
+                  "ecdsa-sha2-nistp256",
+                  "P-384、P-521 以外的橢圓曲線"
+                ],
+                [
+                  "ssh-rsa",
+                  "SHA-1 簽章"
+                ]
+              ]
+            },
+            "msg_en": "The server's host key algorithms include items approved by neither CNSA 1.0 nor CNSA 2.0: ssh-ed25519 (EdDSA), ecdsa-sha2-nistp256 (elliptic curve other than P-384 or P-521), ssh-rsa (SHA-1 signature). The NSA December 2026 advisory asks organizations to inventory these items; this is a compliance classification, not a claim that the algorithm is broken. OpenSSH 10.6 supports ssh-mldsa44-ed25519 host keys (hybrid ML-DSA-44 and Ed25519); add one first and keep the old keys for older clients."
+          }
+        ],
+        "inventory": {
+          "kex_negotiated": "mlkem768x25519-sha256",
+          "pqc_kex_offered": [
+            "mlkem768x25519-sha256",
+            "sntrup761x25519-sha512",
+            "sntrup761x25519-sha512@openssh.com"
+          ],
+          "hostkeys": [
+            "ssh-ed25519",
+            "ecdsa-sha2-nistp256",
+            "rsa-sha2-512",
+            "rsa-sha2-256",
+            "ssh-rsa"
+          ],
+          "non_cnsa": [
+            "主機金鑰 ssh-ed25519（EdDSA）",
+            "主機金鑰 ecdsa-sha2-nistp256（P-384、P-521 以外的橢圓曲線）",
+            "主機金鑰 ssh-rsa（SHA-1 簽章）"
+          ],
+          "cnsa2": null,
+          "non_cnsa_en": [
+            "Host key ssh-ed25519 (EdDSA)",
+            "Host key ecdsa-sha2-nistp256 (elliptic curve other than P-384 or P-521)",
+            "Host key ssh-rsa (SHA-1 signature)"
+          ]
+        }
+      },
+      "recommendations": [],
+      "withheld": []
     }
-   },
-   "recommendations": [],
-   "withheld": []
-  }
- ]
+  ]
 }

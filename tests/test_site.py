@@ -63,6 +63,32 @@ class T(unittest.TestCase):
         self.assertTrue(env["schema"].startswith("pqc-doctor/"))
         self.assertTrue(env["results"])
 
+    def test_english_site_mirrors_chinese(self):
+        zh = {f for f in self.files if f.endswith(".html") and not f.startswith("en/")}
+        en = {f[3:] for f in self.files if f.startswith("en/") and f.endswith(".html")}
+        self.assertEqual(zh, en)
+        cjk = re.compile(r"[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]")
+        for f in en:
+            s = (self.dest / "en" / f).read_text()
+            self.assertIn("<html lang='en'>", s, f)
+            # 唯一允許的中文是切換回中文版的連結
+            s = s.replace(">中文</a>", "></a>")
+            self.assertFalse(cjk.findall(s), f)
+            self.assertIn(f"href='../{'../' * f.count('/')}{f}'", s, f)
+        for f in zh:
+            s = (self.dest / f).read_text()
+            self.assertIn(f"href='{'../' * f.count('/')}en/{f}'", s, f)
+        js = (self.dest / "strings-en.js").read_text()
+        self.assertFalse(cjk.findall(js))
+        self.assertIn("strings-en.js", (self.dest / "en/viewer.html").read_text())
+
+    def test_sample_has_english_fields(self):
+        env = json.loads((ROOT / "site" / "sample.json").read_text())
+        for r in env["results"]:
+            for f in r["verdict"]["findings"]:
+                self.assertTrue(f.get("msg_en"), f["code"])
+            self.assertIn("non_cnsa_en", r["verdict"]["inventory"])
+
     def test_viewer_has_no_html_sinks(self):
         js = (ROOT / "site" / "viewer.js").read_text()
         for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "fetch(", "XMLHttpRequest"):

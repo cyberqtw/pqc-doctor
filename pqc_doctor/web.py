@@ -47,28 +47,31 @@ class Policy:
         self.allow = [ipaddress.ip_network(c, strict=False) for c in allow_cidrs]
         self.ports = ports or DEFAULT_PORTS
 
-    def check_ip(self, ip):
+    def check_ip(self, ip, lang="zh"):
+        en = lang == "en"
         a = ipaddress.ip_address(ip)
         if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
             a = a.ipv4_mapped
         if any(a in n for n in self.allow):
             return None
         if a.is_loopback or a.is_link_local or a.is_multicast or a.is_unspecified or a.is_reserved:
-            return f"{a} 屬於不允許掃描的位址"
+            return f"{a} is an address that may not be scanned" if en else f"{a} 屬於不允許掃描的位址"
         if a.is_private or not a.is_global:
-            return f"{a} 是內部位址，不在允許清單"
+            return f"{a} is an internal address that is not in the allow list" if en else f"{a} 是內部位址，不在允許清單"
         return None
 
-    def resolve(self, host, port):
+    def resolve(self, host, port, lang="zh"):
+        en = lang == "en"
         if port not in self.ports:
-            raise ValueError(f"埠 {port} 不在允許清單 {sorted(self.ports)}")
+            raise ValueError(f"Port {port} is not in the allow list {sorted(self.ports)}" if en
+                             else f"埠 {port} 不在允許清單 {sorted(self.ports)}")
         try:
             infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
         except socket.gaierror as e:
-            raise ResolveError(f"無法解析 {host}：{e}", "fail")
+            raise ResolveError(f"Cannot resolve {host}: {e}" if en else f"無法解析 {host}：{e}", "fail")
         ips = sorted({i[4][0] for i in infos})
         for ip in ips:
-            err = self.check_ip(ip)
+            err = self.check_ip(ip, lang)
             if err:
                 raise ResolveError(err, "blocked")
         return prefer_ipv4(ips)
@@ -107,7 +110,7 @@ ASSET_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
 OG_SIZE = (1200, 630)
 
 
-def load_brand(directory):
+def load_brand(directory, lang="zh"):
     """讀取品牌素材目錄：logo.(png|jpg|webp) 與 og.png，啟動時讀進記憶體。
     素材不放在公開 repo，由部署端掛載；缺檔就不顯示對應元素。"""
     assets = {}
@@ -115,14 +118,14 @@ def load_brand(directory):
         return assets
     d = pathlib.Path(directory)
     if not d.is_dir():
-        raise RuntimeError(f"--brand-dir {directory} 不是目錄")
+        raise RuntimeError(f"--brand-dir {directory} is not a directory" if lang == "en" else f"--brand-dir {directory} 不是目錄")
     for stem in ("logo", "og"):
         for ext, ctype in ASSET_TYPES.items():
             p = d / f"{stem}{ext}"
             if p.is_file():
                 data = p.read_bytes()
                 if len(data) > ASSET_MAX:
-                    raise RuntimeError(f"{p} 超過 {ASSET_MAX} 位元組")
+                    raise RuntimeError(f"{p} is larger than {ASSET_MAX} bytes" if lang == "en" else f"{p} 超過 {ASSET_MAX} 位元組")
                 assets[stem] = (f"{stem}{ext}", data, ctype)
                 break
     return assets
@@ -142,19 +145,41 @@ class PublicConfig:
         self.assets = assets or {}
 
 
-PAGE = """<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PQC 檢測</title><style>{css}
+# 內部模式首頁。語言依 ?lang= 或 Accept-Language（i18n.pick）
+PAGE_HEAD = """<!doctype html><html lang="{hl}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{title}</title><style>{css}
 form{{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}}input,select,button{{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}}
-input[name=target]{{flex:1 1 260px}}button{{cursor:pointer}}</style></head><body>
+input[name=target]{{flex:1 1 260px}}button{{cursor:pointer}}.lang{{float:right;font-size:.9rem}}.lang a{{color:inherit}}</style></head><body>"""
+PAGE = {"zh": PAGE_HEAD + """<div class="lang"><b>中文</b>｜<a href="/?lang=en" lang="en">English</a></div>
 <h1>PQC 檢測</h1><div class="mut">檢查 TLS／SSH 是否支援後量子金鑰交換（ML-KEM），並依伺服器軟體提供修補建議。只掃描你有權限檢測的目標。</div>
-<form action="/scan" method="get">
+<form action="/scan" method="get"><input type="hidden" name="lang" value="zh">
 <input name="target" placeholder="example.com 或 example.com:8443" required>
 <input name="sni" placeholder="SNI（選填，掃 IP 時使用）">
 <select name="type"><option value="tls">TLS</option><option value="ssh">SSH</option></select>
 <select name="profile"><option value="">一般檢查</option><option value="cnsa2">加做 CNSA 2.0</option></select>
 <button>檢測</button></form>
 <p class="mut">API：GET /api/scan?target=&lt;host[:port]&gt;&amp;type=tls|ssh&amp;sni=&lt;name&gt;&amp;profile=cnsa2 回傳 JSON。</p>
-</body></html>"""
+</body></html>""",
+        "en": PAGE_HEAD + """<div class="lang"><a href="/?lang=zh" lang="zh-Hant">中文</a> | <b>English</b></div>
+<h1>PQC Check</h1><div class="mut">Checks whether TLS or SSH supports post-quantum key exchange (ML-KEM) and gives remediation advice for the server software. Only scan targets you are authorized to test.</div>
+<form action="/scan" method="get"><input type="hidden" name="lang" value="en">
+<input name="target" placeholder="example.com or example.com:8443" required>
+<input name="sni" placeholder="SNI (optional)">
+<select name="type"><option value="tls">TLS</option><option value="ssh">SSH</option></select>
+<select name="profile"><option value="">Standard check</option><option value="cnsa2">Also check CNSA 2.0</option></select>
+<button>Check</button></form>
+<p class="mut">API: GET /api/scan?target=&lt;host[:port]&gt;&amp;type=tls|ssh&amp;sni=&lt;name&gt;&amp;profile=cnsa2 returns JSON.</p>
+</body></html>"""}
+PAGE_ARGS = {"zh": {"hl": "zh-Hant", "title": "PQC 檢測"}, "en": {"hl": "en", "title": "PQC Check"}}
+
+# 內部模式的錯誤訊息
+INTERNAL_MSG = {
+    "zh": {"type": "type 只能是 tls 或 ssh", "profile": "profile 只能是 cnsa2", "empty": "缺少目標",
+           "rate": "每分鐘最多 {n} 次", "busy": "目前掃描數已滿，請稍後再試", "err_title": "無法檢測", "back": "返回", "again": "重新檢測"},
+    "en": {"type": "type must be tls or ssh", "profile": "profile can only be cnsa2", "empty": "No target given",
+           "rate": "At most {n} scans per minute", "busy": "Too many scans are running. Please try again later.",
+           "err_title": "Cannot check", "back": "Back", "again": "Check another target"},
+}
 
 # 公開模式版面：深色頁首（配合 logo 的深底青色）、內容區、頁尾。沿用 report.CSS 的色彩變數。
 PUBLIC_CSS = """
@@ -224,7 +249,7 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <div><h3>Certificates and inventory</h3><p>Algorithms of the leaf and chain certificates, classified as post-quantum, CNSA 1.0 transitional or non-CNSA per the NSA December 2026 advisory.</p></div>
 <div><h3>Remediation</h3><p>Guesses the server software (nginx, Apache, HAProxy, Caddy, Node.js, Java and more) and only gives settings verified in the lab.</p></div></div>
 <div class="more"><a href="{repo}"><b>Open-source CLI →</b><span>To scan internal hosts, IP addresses, SSH or many targets, use the open-source CLI (GitHub).</span></a>
-<a href="{pages}"><b>Project site →</b><span>Remediation knowledge base, report viewer and hands-on guide (in Chinese).</span></a></div>
+<a href="{pages}"><b>Project site →</b><span>Remediation knowledge base, report viewer and field test guide.</span></a></div>
 <p class="mut">Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>"""}
 
 # 聯絡信箱包在 email_off 註解裡：Cloudflare 的 Email Obfuscation 會改寫信箱，解碼腳本又會被本頁 CSP 擋下
@@ -301,8 +326,7 @@ def make_handler(policy, limiter, pub=None):
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Referrer-Policy", "no-referrer")
             self.send_header("Cache-Control", cache)
-            if pub:
-                self.send_header("Vary", "Accept-Language")
+            self.send_header("Vary", "Accept-Language")
             self.send_header("Content-Security-Policy", CSP_PUBLIC if pub else CSP_INTERNAL)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
@@ -359,7 +383,7 @@ def make_handler(policy, limiter, pub=None):
             if pub.sitekey:
                 tl = "en" if lang == "en" else "zh-tw"
                 div = f'<div class="cf-turnstile" data-sitekey="{html.escape(pub.sitekey, quote=True)}" data-language="{tl}"></div>'
-            body = HOME[lang].format(base=ebase, turnstile_div=div, repo=REPO_URL, pages=PAGES_URL)
+            body = HOME[lang].format(base=ebase, turnstile_div=div, repo=REPO_URL, pages=PAGES_URL + ("en/" if lang == "en" else ""))
             return self._shell(lang, TXT[lang]["name"], body, "/")
 
         def _terms_page(self, lang):
@@ -383,9 +407,10 @@ def make_handler(policy, limiter, pub=None):
                 body = (f"<h1>{t['err_title']}</h1><p>{html.escape(msg)}</p>"
                         f"<p><a href='{ebase}/?lang={lang}'>{t['back']}</a></p>")
                 return self._send(code, self._shell(lang, f"{t['err_title']}{t['sep']}{t['name']}", body, "/"), "text/html; charset=utf-8")
-            self._send(code, f"<!doctype html><html lang='zh-Hant'><meta charset=utf-8><meta name='viewport' content='width=device-width,initial-scale=1'>"
-                             f"<style>{report.CSS}</style><h1>無法檢測</h1><p>{html.escape(msg)}</p>"
-                             f"<p><a href='{ebase}/'>返回</a></p>", "text/html; charset=utf-8")
+            t = INTERNAL_MSG[lang]
+            self._send(code, f"<!doctype html><html lang='{PAGE_ARGS[lang]['hl']}'><meta charset=utf-8><meta name='viewport' content='width=device-width,initial-scale=1'>"
+                             f"<style>{report.CSS}</style><h1>{t['err_title']}</h1><p>{html.escape(msg)}</p>"
+                             f"<p><a href='{ebase}/?lang={lang}'>{t['back']}</a></p>", "text/html; charset=utf-8")
 
         def _lang(self, q):
             return i18n.pick(q.get("lang"), self.headers.get("Accept-Language"))
@@ -408,7 +433,7 @@ def make_handler(policy, limiter, pub=None):
             title = report.T[lang]["title"]
             rep = report.html_report(env, lang)
             if not pub:
-                body = rep.replace(f"<h1>{title}</h1>", f"<h1>{title}</h1><p><a href='{ebase}/'>重新檢測</a></p>", 1)
+                body = rep.replace(f"<h1>{title}</h1>", f"<h1>{title}</h1><p><a href='{ebase}/?lang={lang}'>{INTERNAL_MSG[lang]['again']}</a></p>", 1)
                 return self._send(200, body, "text/html; charset=utf-8")
             inner = rep.split("<body>", 1)[1].rsplit("</body>", 1)[0]
             inner = inner.replace(f"<h1>{title}</h1>",
@@ -453,11 +478,12 @@ def make_handler(policy, limiter, pub=None):
                 if path in ("/scan", "/api/scan"):
                     return self._error(405, "請從首頁的表單送出檢測", path == "/api/scan", lang, "method")
                 return self._error(404, "not found", True)
+            lang = self._lang(q)
             if path == "/":
-                return self._send(200, PAGE.format(css=report.CSS), "text/html; charset=utf-8")
+                return self._send(200, PAGE[lang].format(css=report.CSS, **PAGE_ARGS[lang]), "text/html; charset=utf-8")
             if path not in ("/scan", "/api/scan"):
                 return self._error(404, "not found", True)
-            return self._internal_scan(q, path == "/api/scan")
+            return self._internal_scan(q, path == "/api/scan", lang)
 
         def do_POST(self):
             path, _ = self._route()
@@ -477,25 +503,26 @@ def make_handler(policy, limiter, pub=None):
             q = {k: v[0] for k, v in urllib.parse.parse_qs(body).items()}
             return self._public_scan(q, as_json)
 
-        def _internal_scan(self, q, as_json):
+        def _internal_scan(self, q, as_json, lang="zh"):
+            m = INTERNAL_MSG[lang]
             kind = q.get("type", "tls")
             if kind not in ("tls", "ssh"):
-                return self._error(400, "type 只能是 tls 或 ssh", as_json)
+                return self._error(400, m["type"], as_json, lang)
             profile = q.get("profile") or None
             if profile and profile not in scan.PROFILES:
-                return self._error(400, "profile 只能是 cnsa2", as_json)
+                return self._error(400, m["profile"], as_json, lang)
             target = (q.get("target") or "").strip()
             if not target or len(target) > 255:
-                return self._error(400, "缺少目標", as_json)
+                return self._error(400, m["empty"], as_json, lang)
             try:
                 host, port = scan.parse_target(target, 443 if kind == "tls" else 22)
-                ip = policy.resolve(host, port)
+                ip = policy.resolve(host, port, lang)
             except ValueError as e:
-                return self._error(400, str(e), as_json)
+                return self._error(400, str(e), as_json, lang)
             if not limiter.allow(self.client_address[0]):
-                return self._error(429, f"每分鐘最多 {limiter.per_min} 次", as_json)
+                return self._error(429, m["rate"].format(n=limiter.per_min), as_json, lang)
             if not limiter.sem.acquire(timeout=60):
-                return self._error(503, "目前掃描數已滿，請稍後再試", as_json)
+                return self._error(503, m["busy"], as_json, lang)
             try:
                 if kind == "tls":
                     sni = (q.get("sni") or "").strip() or (None if scan._is_ip(host) else host)
@@ -504,7 +531,7 @@ def make_handler(policy, limiter, pub=None):
                     res = scan.ssh_one(ip, port, label=f"{host}:{port}", profile=profile)
             finally:
                 limiter.sem.release()
-            return self._result(scan.envelope([res]), as_json)
+            return self._result(scan.envelope([res]), as_json, lang)
 
         def _public_scan(self, q, as_json):
             g = pub.guard
@@ -555,8 +582,9 @@ def make_handler(policy, limiter, pub=None):
     return H
 
 
-def serve(bind, port, allow, ports=None, pub=None):
-    probe_tls.require_openssl()
+def serve(bind, port, allow, ports=None, pub=None, lang="zh"):
+    """lang 只影響啟動訊息；頁面語言依每個請求決定。"""
+    probe_tls.require_openssl(lang)
     remedies.load_all()
     if pub:
         policy = Policy([], public.PUBLIC_PORTS)
@@ -565,7 +593,13 @@ def serve(bind, port, allow, ports=None, pub=None):
         policy = Policy(allow, ports)
         limiter = Limiter(RATE_PER_MIN)
     srv = ThreadingHTTPServer((bind, port), make_handler(policy, limiter, pub))
-    mode = (f"公開模式，base={pub.base or '/'}，Turnstile={'開' if pub.guard.turnstile_secret is not None else '關'}"
-            if pub else f"內部模式，允許內部網段：{allow or '無'}")
-    print(f"pqc-doctor web 監聽 http://{bind}:{port}/ {mode}", flush=True)
+    ts = pub.guard.turnstile_secret is not None if pub else False
+    if lang == "en":
+        mode = (f"public mode, base={pub.base or '/'}, Turnstile={'on' if ts else 'off'}"
+                if pub else f"internal mode, allowed internal ranges: {allow or 'none'}")
+        print(f"pqc-doctor web listening on http://{bind}:{port}/ {mode}", flush=True)
+    else:
+        mode = (f"公開模式，base={pub.base or '/'}，Turnstile={'開' if ts else '關'}"
+                if pub else f"內部模式，允許內部網段：{allow or '無'}")
+        print(f"pqc-doctor web 監聽 http://{bind}:{port}/ {mode}", flush=True)
     srv.serve_forever()

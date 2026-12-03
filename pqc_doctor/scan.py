@@ -3,7 +3,7 @@
 import concurrent.futures as cf
 import datetime as dt
 
-from . import fingerprint, probe_ssh, probe_tls, remedies, verdict
+from . import fingerprint, i18n, probe_ssh, probe_tls, remedies, verdict
 
 SCHEMA = "pqc-doctor/2"
 
@@ -35,7 +35,7 @@ def tls_one(host, port=443, sni=None, label=None, include_unverified=False, time
     fp = fingerprint.http(host, port, sni, r.get("cert"))
     v = verdict.tls(r, fp)
     rec = remedies.recommend_tls(v, fp, include_unverified)
-    return {"type": "tls", **r, "fingerprint": fp, "verdict": v, **rec}
+    return i18n.annotate({"type": "tls", **r, "fingerprint": fp, "verdict": v, **rec})
 
 
 def ssh_one(host, port=22, label=None, include_unverified=False, timeout=10, profile=None):
@@ -43,7 +43,7 @@ def ssh_one(host, port=22, label=None, include_unverified=False, timeout=10, pro
     fp = fingerprint.from_ssh_banner(r.get("banner"))
     v = verdict.ssh(r, fp, profile)
     rec = remedies.recommend_ssh(v, fp, include_unverified)
-    return {"type": "ssh", **r, "fingerprint": fp, "verdict": v, **rec}
+    return i18n.annotate({"type": "ssh", **r, "fingerprint": fp, "verdict": v, **rec})
 
 
 def run(jobs, workers=6):

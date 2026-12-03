@@ -1,4 +1,4 @@
-"""輸出格式：終端摘要、Markdown、HTML、CSV。"""
+"""輸出格式：終端摘要、Markdown、HTML、CSV。每個格式都有 lang 參數（zh／en），英文字串在 i18n.py。"""
 
 import csv
 import html
@@ -57,6 +57,8 @@ def _row_en(r):
                 "cnsa2": i18n.CNSA2.get(cn, "-")}
     row = _row(r)
     row.update(non_cnsa=nc, cnsa2=i18n.CNSA2.get(cn, "-"))
+    if r["type"] == "ssh":
+        row["status"] = i18n.SSH_KEX.get(v.get("kex"), v.get("kex"))
     return row
 
 
@@ -75,7 +77,22 @@ def _cols(env, lang="zh"):
     return cols
 
 
-def text(env):
+TEXT_EN = {"kex": "Key exchange", "detail": "Default negotiation", "cert": "Certificate", "hostkey": "Host key",
+           "software": "Software", "non_cnsa": "Non-CNSA items", "rec": "Recommendation", "withheld": "Further recommendations not yet verified in the lab",
+           "show": "use --include-unverified to show them"}
+
+
+def _finding_msg(f, lang):
+    return i18n.finding(f) if lang == "en" else f["msg"]
+
+
+def _level(f, lang):
+    return (i18n.LEVEL if lang == "en" else LEVEL).get(f["level"], f["level"])
+
+
+def text(env, lang="zh"):
+    if lang == "en":
+        return _text_en(env)
     out = []
     for r in env["results"]:
         row = _row(r)
@@ -94,12 +111,32 @@ def text(env):
     return "\n".join(out)
 
 
-def to_csv(env):
+def _text_en(env):
+    t, out = TEXT_EN, []
+    for r in env["results"]:
+        row = _row(r, "en")
+        out.append(f"[{row['type']}] {row['target']}\n  {t['kex']}: {row['status']}\n  {t['detail']}: {row['detail']}"
+                   f"\n  HRR: {row['hrr']}  {t['cert'] if row['type'] == 'TLS' else t['hostkey']}: {row['cert']}  {t['software']}: {row['software']}"
+                   f"\n  {t['non_cnsa']}: {row['non_cnsa']}")
+        if row.get("cnsa2") not in (None, "-", ""):
+            out.append(f"  CNSA 2.0: {row['cnsa2']}")
+        for f in (r.get("verdict") or {}).get("findings", []):
+            out.append(f"  - [{_level(f, 'en')}] {_finding_msg(f, 'en')}")
+        for rec in r.get("recommendations", []):
+            rec = i18n.remedy(rec)
+            out.append(f"  > {t['rec']} ({rec['name']}): {rec['summary']}")
+        if r.get("withheld"):
+            out.append(f"  > {t['withheld']}: {', '.join(r['withheld'])} ({t['show']})")
+        out.append("")
+    return "\n".join(out)
+
+
+def to_csv(env, lang="zh"):
     buf = io.StringIO()
-    w = csv.DictWriter(buf, fieldnames=[k for k, _ in _cols(env)], extrasaction="ignore")
+    w = csv.DictWriter(buf, fieldnames=[k for k, _ in _cols(env, lang)], extrasaction="ignore")
     w.writeheader()
     for r in env["results"]:
-        w.writerow(_row(r))
+        w.writerow(_row(r, lang))
     return buf.getvalue()
 
 
@@ -107,20 +144,23 @@ INV_COLS = ["target", "host", "port", "type", "scanned_at", "software", "protoco
             "handshake_sig", "leaf_key", "leaf_class", "chain", "tls12_dhe", "ssh_hostkeys", "non_cnsa", "cnsa2"]
 
 
-def inventory_rows(env):
-    """NSA 2026-12 公告要求的盤點欄位：金鑰建立、簽章、憑證各用什麼演算法，哪些不在 CNSA 範圍。"""
+def inventory_rows(env, lang="zh"):
+    """NSA 2026-12 公告要求的盤點欄位：金鑰建立、簽章、憑證各用什麼演算法，哪些不在 CNSA 範圍。
+    欄名一律英文（給程式讀）；lang 只影響 non_cnsa 的文字與清單分隔符號。"""
+    sep = "; " if lang == "en" else "；"
     rows = []
     for r in env["results"]:
         v = r.get("verdict") or {}
         inv = v.get("inventory") or {}
         row = {"target": r.get("label"), "host": r.get("host"), "port": r.get("port"), "type": r.get("type"),
-               "scanned_at": env["generated_at"], "non_cnsa": "；".join(inv.get("non_cnsa") or []), "cnsa2": inv.get("cnsa2") or ""}
+               "scanned_at": env["generated_at"], "cnsa2": inv.get("cnsa2") or "",
+               "non_cnsa": sep.join(i18n.non_cnsa(r) if lang == "en" else inv.get("non_cnsa") or [])}
         if r.get("type") == "tls":
             leaf = inv.get("leaf") or {}
             row.update(software=(r.get("fingerprint") or {}).get("primary") or "", protocol=inv.get("protocol") or "",
                        kex_negotiated=inv.get("kex_negotiated") or "", pqc_kex=" ".join(inv.get("pqc_groups_accepted") or []),
                        handshake_sig=inv.get("handshake_sig") or "", leaf_key=leaf.get("desc", ""), leaf_class=leaf.get("class", ""),
-                       chain="；".join(f"{c['cn']}={c['desc']}" for c in inv.get("chain") or []), tls12_dhe=inv.get("tls12_dhe") or "")
+                       chain=sep.join(f"{c['cn']}={c['desc']}" for c in inv.get("chain") or []), tls12_dhe=inv.get("tls12_dhe") or "")
         elif r.get("type") == "ssh":
             row.update(software=r.get("banner") or "", protocol="SSH", kex_negotiated=inv.get("kex_negotiated") or "",
                        pqc_kex=" ".join(inv.get("pqc_kex_offered") or []), handshake_sig=r.get("host_key_alg") or "",
@@ -131,16 +171,23 @@ def inventory_rows(env):
     return rows
 
 
-def to_inventory_csv(env):
+def to_inventory_csv(env, lang="zh"):
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=INV_COLS, extrasaction="ignore")
     w.writeheader()
-    for row in inventory_rows(env):
+    for row in inventory_rows(env, lang):
         w.writerow(row)
     return buf.getvalue()
 
 
-def _md_rec(rec):
+MD_EN = {"unverified": " (not verified in the lab)", "requires": "Requires", "note": "Note", "verify": "Verify",
+         "verified_on": "Lab evidence", "source": "Reference", "title": "PQC scan report", "generated": "Generated",
+         "tools": "Tools", "explain": "How to read the results"}
+
+
+def _md_rec(rec, lang="zh"):
+    if lang == "en":
+        return _md_rec_en(i18n.remedy(rec))
     s = [f"#### {rec['name']}" + ("" if rec.get("verified") else "（未經 lab 驗證）"), "", rec["summary"], ""]
     if rec.get("requires"):
         s += [f"- 前提：{rec['requires']}"]
@@ -156,7 +203,26 @@ def _md_rec(rec):
     return "\n".join(s) + "\n"
 
 
-def markdown(env):
+def _md_rec_en(rec):
+    t = MD_EN
+    s = [f"#### {rec['name']}" + ("" if rec.get("verified") else t["unverified"]), "", rec["summary"], ""]
+    if rec.get("requires"):
+        s += [f"- {t['requires']}: {rec['requires']}"]
+    s += [f"{i}. {x}" for i, x in enumerate(rec.get("steps", []), 1)]
+    if rec.get("snippet", "").strip():
+        s += ["", "```", rec["snippet"].strip(), "```"]
+    s += [f"- {t['note']}: {p}" for p in rec.get("pitfalls", [])]
+    if rec.get("verify"):
+        s += [f"- {t['verify']}: `{rec['verify']}`"]
+    if rec.get("verified_on"):
+        s += [f"- {t['verified_on']}: {rec['verified_on']}"]
+    s += [f"- {t['source']}: {u}" for u in rec.get("sources", [])]
+    return "\n".join(s) + "\n"
+
+
+def markdown(env, lang="zh"):
+    if lang == "en":
+        return _markdown_en(env)
     s = ["# PQC 檢測報告", "", f"產生時間：{env['generated_at']}　工具：{env['tools']['openssl']}；{env['tools']['ssh']}", "",
          "| " + " | ".join(h for _, h in _cols(env)) + " |", "|" + "---|" * len(_cols(env))]
     for r in env["results"]:
@@ -173,6 +239,26 @@ def markdown(env):
         s += [_md_rec(rec) for rec in r.get("recommendations", [])]
     s += ["", "---", "判定說明：主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。",
           "", NSA_FOOTER]
+    return "\n".join(s)
+
+
+def _markdown_en(env):
+    t, cols = MD_EN, _cols(env, "en")
+    s = [f"# {t['title']}", "", f"{t['generated']}: {env['generated_at']}  {t['tools']}: {env['tools']['openssl']}; {env['tools']['ssh']}", "",
+         "| " + " | ".join(h for _, h in cols) + " |", "|" + "---|" * len(cols)]
+    for r in env["results"]:
+        row = _row(r, "en")
+        s.append("| " + " | ".join(str(row[k]).replace("|", "/") for k, _ in cols) + " |")
+    s.append("")
+    for r in env["results"]:
+        v = r.get("verdict") or {}
+        if not v.get("findings") and not r.get("recommendations"):
+            continue
+        s += [f"## {r.get('label')}", ""]
+        s += [f"- **{_level(f, 'en')}**: {_finding_msg(f, 'en')}" for f in v.get("findings", [])]
+        s.append("")
+        s += [_md_rec(rec, "en") for rec in r.get("recommendations", [])]
+    s += ["", "---", f"{t['explain']}: {i18n.SCOPE_NOTE}", "", i18n.NSA_FOOTER]
     return "\n".join(s)
 
 

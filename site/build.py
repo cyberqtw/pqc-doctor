@@ -1,7 +1,9 @@
-"""產生 GitHub Pages 靜態網站：首頁、修補知識庫、本機報告檢視器。
+"""產生 GitHub Pages 靜態網站：首頁、修補知識庫、本機報告檢視器、實測與教學。
 
 用法：python3 site/build.py <輸出目錄>
 
+中文版在根目錄（既有連結不變），英文版在 en/，兩邊頁面一一對應，導覽列可切換。
+共用檔案（site.css、viewer.js、sample.js、strings-en.js、shots/）只放根目錄一份。
 網站不做線上掃描。修補知識庫只收 verified=true 的條目，與 CLI 預設行為一致。
 所有頁面不含行內 script／style，以 meta CSP 禁止任何網路連線（connect-src 'none'）。
 """
@@ -15,15 +17,18 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pqc_doctor import __version__, remedies, report  # noqa: E402
+from pqc_doctor import __version__, i18n, remedies, report  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = "https://github.com/cyberqtw/pqc-doctor"
 ONLINE = "https://pqc.cyberq.tw/"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'none'; form-action 'none'; base-uri 'none'")
-PROTOCOLS = [("tls", "TLS：支援 ML-KEM"), ("tls-cnsa2", "TLS：CNSA 2.0（ML-KEM-1024）"),
-             ("ssh", "SSH：金鑰交換"), ("ssh-hostkey", "SSH：主機金鑰")]
+PROTOCOLS = {"zh": [("tls", "TLS：支援 ML-KEM"), ("tls-cnsa2", "TLS：CNSA 2.0（ML-KEM-1024）"),
+                    ("ssh", "SSH：金鑰交換"), ("ssh-hostkey", "SSH：主機金鑰")],
+             "en": [("tls", "TLS: ML-KEM support"), ("tls-cnsa2", "TLS: CNSA 2.0 (ML-KEM-1024)"),
+                    ("ssh", "SSH: key exchange"), ("ssh-hostkey", "SSH: host keys")]}
+ROOT_DOCS = ROOT / "docs" / "readme"
 EXTRA_CSS = """
 nav{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 20px;font-size:.95rem}
 a{color:inherit}nav a{text-decoration:none;border-bottom:1px solid var(--line)}
@@ -39,27 +44,65 @@ figcaption{color:var(--mut);font-size:.85rem;margin-top:6px}
 .toc{display:block;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0}
 .toc ol{margin:6px 0 0;padding-left:20px}.toc a{border:0}
 h2[id]{scroll-margin-top:12px}.embed{color:var(--mut)}
+nav .lang{margin-left:auto}
 """
 
 e = html.escape
 
+UI = {
+    "zh": {"hl": "zh-Hant", "kb": "修補知識庫", "viewer": "報告檢視器", "tutorial": "實測與教學", "online": "線上檢測",
+           "sep": "｜", "foot": "本網站不做線上掃描，也不傳送任何資料。", "switch": "English", "switch_hl": "en"},
+    "en": {"hl": "en", "kb": "Remediation", "viewer": "Report viewer", "tutorial": "Field test and guide", "online": "Online checker",
+           "sep": " | ", "foot": "This site does not scan anything and sends no data.", "switch": "中文", "switch_hl": "zh-Hant"},
+}
 
-def page(title, body, depth=0, scripts=()):
-    up = "../" * depth
-    js = "".join(f"<script src='{up}{s}'></script>" for s in scripts)
-    return (f"<!doctype html><html lang='zh-Hant'><head><meta charset='utf-8'>"
+
+def page(title, body, path, lang="zh", scripts=()):
+    """path：頁面相對於語言根目錄的路徑，例如 remedies/nginx.html。英文頁輸出到 en/<path>。"""
+    t = UI[lang]
+    depth = path.count("/")
+    up = "../" * depth                                   # 到同語言根目錄
+    asset = "../" * (depth + (1 if lang == "en" else 0))  # 到共用檔案（根目錄）
+    other = (asset + path) if lang == "en" else (up + "en/" + path)
+    js = "".join(f"<script src='{asset}{s}'></script>" for s in scripts)
+    return (f"<!doctype html><html lang='{t['hl']}'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<meta http-equiv='Content-Security-Policy' content=\"{CSP}\">"
             f"<meta name='referrer' content='no-referrer'>"
-            f"<title>{e(title)}｜pqc-doctor</title><link rel='stylesheet' href='{up}site.css'>{js}</head><body>"
-            f"<nav><a href='{up}index.html'>pqc-doctor</a><a href='{up}remedies/index.html'>修補知識庫</a>"
-            f"<a href='{up}viewer.html'>報告檢視器</a><a href='{up}tutorial.html'>實測與教學</a>"
-            f"<a href='{ONLINE}'>線上檢測</a><a href='{REPO}'>GitHub</a></nav>"
-            f"{body}<footer class='mut'>pqc-doctor {e(__version__)}｜Apache-2.0｜"
-            f"本網站不做線上掃描，也不傳送任何資料。</footer></body></html>")
+            f"<title>{e(title)}{t['sep']}pqc-doctor</title><link rel='stylesheet' href='{asset}site.css'>{js}</head><body>"
+            f"<nav><a href='{up}index.html'>pqc-doctor</a><a href='{up}remedies/index.html'>{t['kb']}</a>"
+            f"<a href='{up}viewer.html'>{t['viewer']}</a><a href='{up}tutorial.html'>{t['tutorial']}</a>"
+            f"<a href='{ONLINE}'>{t['online']}</a><a href='{REPO}'>GitHub</a>"
+            f"<a class='lang' href='{other}' lang='{t['switch_hl']}'>{t['switch']}</a></nav>"
+            f"{body}<footer class='mut'>pqc-doctor {e(__version__)}{t['sep']}Apache-2.0{t['sep']}{t['foot']}</footer></body></html>")
 
 
-def index_page():
+QUICK = """<pre>git clone {repo}.git && cd pqc-doctor
+docker build -t pqc-doctor:dev .
+
+docker run --rm pqc-doctor:dev scan example.com
+docker run --rm pqc-doctor:dev ssh git.example.com
+docker run --rm pqc-doctor:dev scan example.com --profile cnsa2
+docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --json /out/report.json --inventory /out/inventory.csv</pre>"""
+
+
+def index_page(lang="zh"):
+    if lang == "en":
+        body = f"""<h1>pqc-doctor</h1>
+<p>Checks whether TLS and SSH services support post-quantum key exchange (ML-KEM), gives lab-tested remediation steps for the detected server software,
+and produces the algorithm inventory asked for by the NSA advisory of 2026-12-02, "Immediate Actions to Push Toward Post-Quantum". CNSA 2.0 checks are optional.</p>
+<div class="card"><h3>What this site offers</h3><ul class="list">
+<li><a href="remedies/index.html">Remediation knowledge base</a>: nginx, Apache, HAProxy, Caddy, Go/Traefik, Node.js, Java, OpenSSH and more, every entry tested in the lab.</li>
+<li><a href="viewer.html">Report viewer</a>: open a JSON report or inventory CSV produced by the CLI and view it in the browser. Files are never uploaded.</li>
+<li><a href="tutorial.html">Field test and guide</a>: results from 9 public websites, internal services and the lab, plus step-by-step guides for the inventory, an nginx fix, CNSA 2.0 and OpenSSH ML-DSA host keys.</li>
+</ul><p class="mut">Scanning needs OpenSSL 3.5 or later to make several handshakes with chosen groups, which a browser cannot do, so run the CLI or container in your own environment.
+To check a single public website without installing anything, use the <a href="{ONLINE}">online checker at pqc.cyberq.tw</a> (port 443 of domain names only).</p></div>
+<h2>Quick start</h2>
+{QUICK.format(repo=REPO)}
+<p>Output follows the system locale: Traditional Chinese when LANG or LC_ALL starts with zh, English otherwise. Add <code>--lang en</code> or <code>--lang zh</code> to choose explicitly.</p>
+<p>Drop the resulting <code>report.json</code> or <code>inventory.csv</code> into the <a href="viewer.html">report viewer</a>.</p>
+<p class="mut">{e(i18n.NSA_FOOTER)}</p>"""
+        return page("Post-quantum checks for TLS and SSH", body, "index.html", lang)
     body = f"""<h1>pqc-doctor</h1>
 <p>檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出經 lab 實測的修補步驟，
 並產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，可選擇加做 CNSA 2.0 檢查。</p>
@@ -70,84 +113,117 @@ def index_page():
 </ul><p class="mut">掃描需要 OpenSSL 3.5 以上指定群組做多次握手，瀏覽器做不到，請在自己的環境用 CLI 或容器執行。
 只想檢查一個公開網站，可以用不用安裝的<a href="{ONLINE}">線上檢測 pqc.cyberq.tw</a>（只檢測網域的 443 埠）。</p></div>
 <h2>快速開始</h2>
-<pre>git clone {REPO}.git && cd pqc-doctor
-docker build -t pqc-doctor:dev .
-
-docker run --rm pqc-doctor:dev scan example.com
-docker run --rm pqc-doctor:dev ssh git.example.com
-docker run --rm pqc-doctor:dev scan example.com --profile cnsa2
-docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --json /out/report.json --inventory /out/inventory.csv</pre>
+{QUICK.format(repo=REPO)}
+<p>輸出語言依系統語系：LANG 或 LC_ALL 以 zh 開頭時顯示繁體中文，其他為英文。容器預設沒有設定語系，會輸出英文，要中文請加 <code>--lang zh</code>。</p>
 <p>產生的 <code>report.json</code> 或 <code>inventory.csv</code> 可以直接拖進<a href="viewer.html">報告檢視器</a>。</p>
 <p class="mut">{e(report.NSA_FOOTER)}</p>"""
-    return page("TLS／SSH 後量子檢測", body)
+    return page("TLS／SSH 後量子檢測", body, "index.html", lang)
 
 
-def _rec_html(r):
+REC_LABEL = {"zh": {"requires": "前提：", "steps": "步驟", "snippet": "設定片段", "pitfalls": "注意", "verify": "驗證：",
+                    "verified_on": "實測依據：", "sources": "參考"},
+             "en": {"requires": "Requires: ", "steps": "Steps", "snippet": "Configuration snippet", "pitfalls": "Pitfalls",
+                    "verify": "Verify: ", "verified_on": "Lab evidence: ", "sources": "References"}}
+
+
+def _rec_html(r, lang="zh"):
+    t = REC_LABEL[lang]
+    if lang == "en":
+        r = i18n.remedy(r)
     s = [f"<h1>{e(r['name'])}</h1><p>{e(r['summary'])}</p>"]
     if r.get("requires"):
-        s.append(f"<p><strong>前提：</strong>{e(r['requires'])}</p>")
+        s.append(f"<p><strong>{t['requires']}</strong>{e(r['requires'])}</p>")
     if r.get("steps"):
-        s.append("<h2>步驟</h2><ol>" + "".join(f"<li>{e(x)}</li>" for x in r["steps"]) + "</ol>")
+        s.append(f"<h2>{t['steps']}</h2><ol>" + "".join(f"<li>{e(x)}</li>" for x in r["steps"]) + "</ol>")
     if (r.get("snippet") or "").strip():
-        s.append(f"<h2>設定片段</h2><pre>{e(r['snippet'].strip())}</pre>")
+        s.append(f"<h2>{t['snippet']}</h2><pre>{e(r['snippet'].strip())}</pre>")
     if r.get("pitfalls"):
-        s.append("<h2>注意</h2><ul class='list'>" + "".join(f"<li>{e(x)}</li>" for x in r["pitfalls"]) + "</ul>")
+        s.append(f"<h2>{t['pitfalls']}</h2><ul class='list'>" + "".join(f"<li>{e(x)}</li>" for x in r["pitfalls"]) + "</ul>")
     if r.get("verify"):
-        s.append(f"<p><strong>驗證：</strong><code>{e(r['verify'])}</code></p>")
+        s.append(f"<p><strong>{t['verify']}</strong><code>{e(r['verify'])}</code></p>")
     if r.get("verified_on"):
-        s.append(f"<p class='mut'>實測依據：{e(r['verified_on'])}</p>")
+        s.append(f"<p class='mut'>{t['verified_on']}{e(r['verified_on'])}</p>")
     links = [u for u in r.get("sources", []) if u.startswith("https://")]
     if links:
-        s.append("<h2>參考</h2><ul class='list'>" + "".join(
+        s.append(f"<h2>{t['sources']}</h2><ul class='list'>" + "".join(
             f"<li><a href='{e(u, quote=True)}' rel='noopener noreferrer'>{e(u)}</a></li>" for u in links) + "</ul>")
     return "".join(s)
 
 
-def remedy_pages():
+def remedy_pages(lang="zh"):
     kb = {k: v for k, v in remedies.load_all().items() if v.get("verified")}
-    out = {f"remedies/{k}.html": page(v["name"], _rec_html(v), depth=1) for k, v in kb.items()}
-    s = ["<h1>修補知識庫</h1><p>只列出在 lab 實測過的條目。CLI 會依偵測到的伺服器軟體自動挑選；這裡可以直接瀏覽。</p>"]
-    for proto, title in PROTOCOLS:
-        items = sorted((v["name"], k) for k, v in kb.items() if v.get("protocol") == proto)
+    name = (lambda v: i18n.remedy(v)["name"]) if lang == "en" else (lambda v: v["name"])
+    out = {f"remedies/{k}.html": page(name(v), _rec_html(v, lang), f"remedies/{k}.html", lang) for k, v in kb.items()}
+    if lang == "en":
+        s = ["<h1>Remediation knowledge base</h1><p>Only entries tested in the lab are listed. The CLI picks them automatically from the detected server software; you can also browse them here.</p>"]
+    else:
+        s = ["<h1>修補知識庫</h1><p>只列出在 lab 實測過的條目。CLI 會依偵測到的伺服器軟體自動挑選；這裡可以直接瀏覽。</p>"]
+    for proto, title in PROTOCOLS[lang]:
+        items = sorted((name(v), k) for k, v in kb.items() if v.get("protocol") == proto)
         if items:
             s.append(f"<h2>{e(title)}</h2><ul class='list'>" + "".join(
                 f"<li><a href='{e(k, quote=True)}.html'>{e(n)}</a></li>" for n, k in items) + "</ul>")
-    out["remedies/index.html"] = page("修補知識庫", "".join(s), depth=1)
+    out["remedies/index.html"] = page("Remediation knowledge base" if lang == "en" else "修補知識庫", "".join(s), "remedies/index.html", lang)
     return out
 
 
-def viewer_page():
+def viewer_page(lang="zh"):
+    if lang == "en":
+        body = """<h1>Report viewer</h1>
+<p>Open a report written with <code>--json</code> or an inventory CSV written with <code>--inventory</code>. Files are read only inside your browser and never uploaded; this page blocks all network connections.</p>
+<div class="drop" id="drop"><p>Drop a file here, or</p><input type="file" id="file" accept=".json,.csv,application/json,text/csv">
+<p><button type="button" id="sample">Load the sample report</button></p></div>
+<div id="msg" class="err" role="alert"></div><div id="out"></div>"""
+        return page("Report viewer", body, "viewer.html", lang, scripts=("sample.js", "strings-en.js", "viewer.js"))
     body = """<h1>報告檢視器</h1>
 <p>開啟 <code>--json</code> 產生的報告或 <code>--inventory</code> 產生的盤點 CSV。檔案只在瀏覽器內讀取，不會上傳；本頁禁止任何網路連線。</p>
 <div class="drop" id="drop"><p>把檔案拖到這裡，或</p><input type="file" id="file" accept=".json,.csv,application/json,text/csv">
 <p><button type="button" id="sample">載入範例報告</button></p></div>
 <div id="msg" class="err" role="alert"></div><div id="out"></div>"""
-    return page("報告檢視器", body, scripts=("sample.js", "viewer.js"))
+    return page("報告檢視器", body, "viewer.html", lang, scripts=("sample.js", "viewer.js"))
 
 
-def tutorial_page():
-    return page("實測與教學", (HERE / "tutorial" / "body.html").read_text(encoding="utf-8"))
+def tutorial_page(lang="zh"):
+    if lang == "en":
+        # 英文版的圖片在共用的 shots/（根目錄），從 en/ 要往上一層
+        body = (HERE / "tutorial" / "body.en.html").read_text(encoding="utf-8").replace('src="shots/', 'src="../shots/')
+        return page("Field test and guide", body, "tutorial.html", lang)
+    return page("實測與教學", (HERE / "tutorial" / "body.html").read_text(encoding="utf-8"), "tutorial.html", lang)
+
+
+def strings_en():
+    """檢視器英文版用的判定標籤，直接取自 i18n.py 與 report.py，避免兩邊各寫一份。"""
+    data = {"KEX": i18n.KEX, "SSH_KEX": i18n.SSH_KEX, "CNSA2": i18n.CNSA2, "CLASS": i18n.CLASS, "LEVEL": i18n.LEVEL,
+            "HRR": {k: v for k, v in i18n.HRR.items() if k is not None}, "COLS": report.COLS_EN, "SCOPE": i18n.SCOPE_NOTE}
+    return "window.PQC_EN=" + json.dumps(data, ensure_ascii=False) + ";\n"
 
 
 def build(dest):
     dest = pathlib.Path(dest)
     if dest.exists():
         shutil.rmtree(dest)
-    (dest / "remedies").mkdir(parents=True)
-    files = {"index.html": index_page(), "viewer.html": viewer_page(), "tutorial.html": tutorial_page(), **remedy_pages()}
+    files = {}
+    for lang, prefix in (("zh", ""), ("en", "en/")):
+        pages = {"index.html": index_page(lang), "viewer.html": viewer_page(lang), "tutorial.html": tutorial_page(lang),
+                 **remedy_pages(lang)}
+        files.update({prefix + k: v for k, v in pages.items()})
     for name, content in files.items():
+        (dest / name).parent.mkdir(parents=True, exist_ok=True)
         (dest / name).write_text(content, encoding="utf-8")
     (dest / "site.css").write_text(report.CSS + EXTRA_CSS, encoding="utf-8")
     shutil.copy(HERE / "viewer.js", dest / "viewer.js")
     shutil.copytree(HERE / "tutorial" / "shots", dest / "shots")
+    for f in ROOT_DOCS.glob("*.webp"):  # README 的英文截圖，英文教學頁也用
+        shutil.copy(f, dest / "shots" / f.name)
     sample = json.loads((HERE / "sample.json").read_text(encoding="utf-8"))
     (dest / "sample.js").write_text("window.PQC_SAMPLE=" + json.dumps(sample, ensure_ascii=False) + ";\n", encoding="utf-8")
+    (dest / "strings-en.js").write_text(strings_en(), encoding="utf-8")
     (dest / ".nojekyll").write_text("")
     return sorted(str(p.relative_to(dest)) for p in dest.rglob("*") if p.is_file())
 
 
 if __name__ == "__main__":
     if len(sys.argv) != 2:
-        sys.exit("用法：python3 site/build.py <輸出目錄>")
+        sys.exit("usage: python3 site/build.py <output directory>")
     for f in build(sys.argv[1]):
         print(f)

@@ -33,9 +33,11 @@ def openssl_version():
     return out, (tuple(int(x) for x in m.groups()) if m else (0, 0, 0))
 
 
-def require_openssl():
+def require_openssl(lang="zh"):
     text, ver = openssl_version()
     if ver < (3, 5, 0):
+        if lang == "en":
+            raise RuntimeError(f"OpenSSL 3.5 or later is needed to negotiate ML-KEM; found: {text or 'no openssl'}. Run the Docker image instead.")
         raise RuntimeError(f"需要 OpenSSL 3.5 以上才能協商 ML-KEM，目前是：{text or '找不到 openssl'}。請改用 Docker 映像執行。")
     return text
 

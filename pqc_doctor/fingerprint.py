@@ -4,7 +4,11 @@ import os
 import re
 import subprocess
 
+from . import __version__
+
 CURL = os.environ.get("PQC_CURL", "curl")
+# 讓被檢測的一方知道連線來自哪個工具、去哪裡查
+USER_AGENT = os.environ.get("PQC_USER_AGENT", f"pqc-doctor/{__version__} (+https://github.com/cyberqtw/pqc-doctor)")
 
 HTTP_RULES = [
     # (software id, header 正則, 版本群組)
@@ -31,7 +35,7 @@ OS_HINTS = [("ubuntu", r"ubuntu"), ("debian", r"debian"), ("rhel", r"red ?hat|rh
 def _http_headers(host, port, sni, timeout=8):
     name = sni or host
     url = f"https://{name}:{port}/"
-    cmd = [CURL, "-skI", "--max-time", str(timeout), "-o", "/dev/null", "-D", "-", url]
+    cmd = [CURL, "-skI", "-A", USER_AGENT, "--max-time", str(timeout), "-o", "/dev/null", "-D", "-", url]
     if sni and sni != host:
         cmd += ["--connect-to", f"{sni}:{port}:{host}:{port}"]
     try:

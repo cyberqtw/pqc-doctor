@@ -17,7 +17,7 @@
 | `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證 |
 | `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組 |
 | `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；OpenSSH ML-DSA 主機金鑰；IIS 未實測） |
-| `serve` | 網頁服務，含 SSRF 防護（位址檢查、解析後以 IP 連線、埠白名單、速率限制） |
+| `serve` | 網頁服務，含 SSRF 防護（位址檢查、解析後以 IP 連線、埠白名單、速率限制）；`--public` 為公開模式，見下方「公開模式」 |
 | `mcp` | stdio MCP 伺服器，給 Claude Code 等代理人使用；手冊在 `skill/pqc-doctor/SKILL.md` |
 
 輸出格式：終端摘要、`--json`、`--md`、`--html`、`--csv`（`-` 代表標準輸出）。
@@ -46,6 +46,32 @@ claude --mcp-config lab/mcp.json
 ```
 
 目標清單檔格式：每行 `label host port [sni]` 或 `host[:port]`，`#` 為註解。
+
+### 公開模式（`serve --public`）
+
+給網際網路使用的網頁服務。只能一次查一個網域的 443，不能拿來掃 IP 段或 SSH。
+
+| 項目 | 公開模式 |
+|---|---|
+| 目標 | 只收網域（國際化網域轉 punycode），不收 IP；只檢測 443；不提供 SSH（SSH 探測會發起登入，對方會當成暴力破解） |
+| 位址 | 解析結果只要有一個不是公網位址就拒絕，沒有 `--allow` 例外 |
+| 人機驗證 | Cloudflare Turnstile，伺服器端 siteverify，失敗一律拒絕；secret 只能用環境變數 `PQC_TURNSTILE_SECRET` 提供 |
+| 次數 | 每個來源每 10 分鐘 5 次、每天 20 次；同一網域每天實際檢測 10 次（`--per-target-day`）；全站每天 500 次（`--daily-budget`）；同時 2 個 |
+| 快取 | 同一網域與設定檔的結果快取 15 分鐘，命中不占網域與全站額度 |
+| 來源 IP | 只有直接連線來自 `--trust-proxy`（預設本機，例如同機的 cloudflared）時才採用 `CF-Connecting-IP` |
+| 排除名單 | `--exclude-file`，每行一個網域，含子網域；每次請求重新讀取 |
+| 開關 | `--kill-file` 指定的檔案存在時回 503 |
+| 稽核紀錄 | `--audit-dir`，每天一個 JSONL（時間、來源 IP、網域、設定檔、狀態碼、原因或結果），保存 `--retention-days` 天（預設 30） |
+| 其他 | 只接受 POST 表單；`--base-path /pqc` 可掛在子路徑；條款與隱私說明在 `/terms`，聯絡方式由 `--contact` 設定；HTTP 請求的 User-Agent 為 `pqc-doctor/<版本> (+https://github.com/cyberqtw/pqc-doctor)` |
+
+```bash
+docker run -d -p 127.0.0.1:8792:8792 -e PQC_TURNSTILE_SECRET=<secret> -v $PWD/audit:/audit \
+  pqc-doctor:dev serve --public --bind 0.0.0.0 --turnstile-sitekey <sitekey> \
+  --audit-dir /audit --contact abuse@example.com --trust-proxy 172.16.0.0/12
+```
+
+`--trust-proxy` 要設成反向代理（cloudflared）連進來的實際來源；放錯會讓任何人都能偽造來源 IP 繞過次數限制。
+測試可以用 Cloudflare 公布的 Turnstile 測試金鑰（一律通過或一律失敗）。
 
 ## 判定
 

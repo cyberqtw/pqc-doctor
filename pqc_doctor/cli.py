@@ -2,6 +2,8 @@
 
 import argparse
 import json
+import os
+import re
 import sys
 
 from . import passive, probe_tls, remedies, report, scan
@@ -86,8 +88,25 @@ def cmd_fix(args):
 
 
 def cmd_serve(args):
-    from . import web
-    web.serve(args.bind, args.port, args.allow)
+    from . import public, web
+    pub = None
+    if args.public:
+        if args.allow:
+            sys.exit("--public 不能與 --allow 同時使用：公開模式一律拒絕內部位址")
+        base = (args.base_path or "").rstrip("/")
+        if base and not re.fullmatch(r"(/[A-Za-z0-9._-]+)+", base):
+            sys.exit("--base-path 格式為 /pqc 這類路徑")
+        secret = os.environ.get("PQC_TURNSTILE_SECRET")
+        if not (secret and args.turnstile_sitekey) and not args.insecure_no_turnstile:
+            sys.exit("公開模式需要 Turnstile：設定環境變數 PQC_TURNSTILE_SECRET 與 --turnstile-sitekey（只在測試時用 --insecure-no-turnstile）")
+        if args.insecure_no_turnstile:
+            secret = None
+        guard = public.Guard(daily_budget=args.daily_budget, per_target_day=args.per_target_day,
+                             exclude_file=args.exclude_file, kill_file=args.kill_file, audit_dir=args.audit_dir,
+                             retention_days=args.retention_days, turnstile_secret=secret)
+        pub = web.PublicConfig(guard, sitekey=args.turnstile_sitekey if secret else None,
+                               trusted=args.trust_proxy or ["127.0.0.1/32", "::1/128"], contact=args.contact, base=base)
+    web.serve(args.bind, args.port, args.allow, pub=pub)
 
 
 def cmd_mcp(args):
@@ -130,6 +149,18 @@ def main(argv=None):
     p = sub.add_parser("serve", help="啟動網頁服務")
     p.add_argument("--bind", default="127.0.0.1"); p.add_argument("--port", type=int, default=8792)
     p.add_argument("--allow", action="append", default=[], help="允許掃描的 CIDR（內部模式）")
+    p.add_argument("--public", action="store_true", help="公開模式：只檢測網域的 443、需 Turnstile、限次數與額度、寫稽核紀錄")
+    p.add_argument("--base-path", default="", help="公開模式掛在子路徑時使用，例如 /pqc")
+    p.add_argument("--turnstile-sitekey", help="Turnstile site key；secret 由環境變數 PQC_TURNSTILE_SECRET 提供")
+    p.add_argument("--insecure-no-turnstile", action="store_true", help="停用 Turnstile（只限測試）")
+    p.add_argument("--trust-proxy", action="append", help="信任其 CF-Connecting-IP 的直接連線來源 CIDR，預設只有本機")
+    p.add_argument("--daily-budget", type=int, default=500, help="每天實際檢測總數上限")
+    p.add_argument("--per-target-day", type=int, default=10, help="同一網域每天實際檢測上限")
+    p.add_argument("--exclude-file", help="排除名單（每行一個網域，含子網域）")
+    p.add_argument("--kill-file", help="此檔案存在時暫停檢測")
+    p.add_argument("--audit-dir", help="稽核紀錄目錄（每天一個 JSONL）")
+    p.add_argument("--retention-days", type=int, default=30, help="稽核紀錄保存天數")
+    p.add_argument("--contact", default="", help="排除申請與濫用通報的聯絡方式，顯示在條款頁")
     p.set_defaults(fn=cmd_serve)
 
     p = sub.add_parser("mcp", help="以 stdio 啟動 MCP 伺服器")

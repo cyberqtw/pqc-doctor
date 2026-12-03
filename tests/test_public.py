@@ -1,0 +1,208 @@
+import http.client
+import json
+import os
+import pathlib
+import tempfile
+import threading
+import unittest
+import urllib.parse
+from http.server import ThreadingHTTPServer
+
+from pqc_doctor import public, scan, web
+
+
+class Clock:
+    def __init__(self, t=1_800_000_000.0):
+        self.t = t
+
+    def __call__(self):
+        return self.t
+
+
+class HostRules(unittest.TestCase):
+    def test_rejects(self):
+        for h in ("1.1.1.1", "[2606:4700::1111]", "2606:4700::1111", "localhost", "a_b.example.com", "-a.example.com",
+                  "example.123", "x" * 64 + ".com", "", "exa mple.com"):
+            with self.assertRaises(public.Rejected, msg=h):
+                public.normalize_host(h)
+
+    def test_accepts(self):
+        self.assertEqual(public.normalize_host("Example.COM."), "example.com")
+        self.assertEqual(public.normalize_host("中文.tw"), "xn--fiq228c.tw")
+
+    def test_exclusions(self):
+        with tempfile.NamedTemporaryFile("w", delete=False) as f:
+            f.write("# 註解\nexample.org\n\nBlocked.NET.  # 尾註\n")
+        try:
+            ex = public.load_exclusions(f.name)
+        finally:
+            os.unlink(f.name)
+        self.assertEqual(ex, {"example.org", "blocked.net"})
+        self.assertTrue(public.is_excluded("www.example.org", ex))
+        self.assertTrue(public.is_excluded("blocked.net", ex))
+        self.assertFalse(public.is_excluded("notexample.org", ex))
+
+    def test_client_ip(self):
+        trusted = [web.ipaddress.ip_network("127.0.0.1/32")]
+        self.assertEqual(public.client_ip("127.0.0.1", {"CF-Connecting-IP": "203.0.113.9"}, trusted), "203.0.113.9")
+        self.assertEqual(public.client_ip("198.51.100.1", {"CF-Connecting-IP": "203.0.113.9"}, trusted), "198.51.100.1")
+        self.assertEqual(public.client_ip("127.0.0.1", {"CF-Connecting-IP": "not-an-ip"}, trusted), "127.0.0.1")
+
+
+class GuardTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.clock = Clock()
+        self.calls = []
+        self.g = public.Guard(daily_budget=3, per_target_day=2, ip_10min=5, ip_day=8, cache_ttl=900,
+                              kill_file=os.path.join(self.tmp.name, "off"), audit_dir=os.path.join(self.tmp.name, "audit"),
+                              turnstile_secret="s", verify_fn=lambda s, t, ip: self.calls.append(t) or t == "good", clock=self.clock)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_ip_limits(self):
+        for _ in range(5):
+            self.g.admit("1.2.3.4", "example.com", "good")
+        with self.assertRaises(public.Rejected) as c:
+            self.g.admit("1.2.3.4", "example.com", "good")
+        self.assertEqual((c.exception.code, c.exception.reason), (429, "ip_10min"))
+        self.g.admit("5.6.7.8", "example.com", "good")
+        self.clock.t += 601
+        for _ in range(3):
+            self.g.admit("1.2.3.4", "example.com", "good")
+        with self.assertRaises(public.Rejected) as c:
+            self.g.admit("1.2.3.4", "example.com", "good")
+        self.assertEqual(c.exception.reason, "ip_day")
+
+    def test_turnstile(self):
+        with self.assertRaises(public.Rejected) as c:
+            self.g.admit("1.2.3.4", "example.com", None)
+        self.assertEqual(c.exception.reason, "turnstile_missing")
+        with self.assertRaises(public.Rejected) as c:
+            self.g.admit("1.2.3.4", "example.com", "bad")
+        self.assertEqual(c.exception.reason, "turnstile_failed")
+        self.assertEqual(self.g.admit("1.2.3.4", "Example.com", "good"), "example.com")
+
+    def test_kill_switch(self):
+        pathlib.Path(self.g.kill_file).touch()
+        with self.assertRaises(public.Rejected) as c:
+            self.g.admit("1.2.3.4", "example.com", "good")
+        self.assertEqual(c.exception.code, 503)
+        self.assertEqual(self.calls, [])
+
+    def test_target_and_budget(self):
+        self.g.reserve("a.example")
+        self.g.reserve("a.example")
+        with self.assertRaises(public.Rejected) as c:
+            self.g.reserve("a.example")
+        self.assertEqual(c.exception.reason, "target_day")
+        self.g.reserve("b.example")
+        with self.assertRaises(public.Rejected) as c:
+            self.g.reserve("c.example")
+        self.assertEqual(c.exception.reason, "budget")
+
+    def test_cache_ttl(self):
+        self.g.store(("example.com", 443, None), {"x": 1})
+        self.assertEqual(self.g.cached(("example.com", 443, None)), {"x": 1})
+        self.clock.t += 901
+        self.assertIsNone(self.g.cached(("example.com", 443, None)))
+
+    def test_audit_retention(self):
+        self.g.audit(ip="1.2.3.4", target="example.com", status=200)
+        files = list(pathlib.Path(self.g.audit_dir).glob("audit-*.jsonl"))
+        self.assertEqual(len(files), 1)
+        self.assertEqual(json.loads(files[0].read_text())["ip"], "1.2.3.4")
+        self.clock.t += 31 * 86400
+        self.g.purge_audit()
+        self.assertFalse(files[0].exists())
+
+
+class FakePolicy:
+    def resolve(self, host, port):
+        if host == "internal.example":
+            raise ValueError("10.0.0.1 是內部位址，不在允許清單")
+        return "203.0.113.10"
+
+
+class HTTPTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.scans = []
+        self._orig = scan.tls_one
+        scan.tls_one = self.fake_tls
+        guard = public.Guard(audit_dir=self.tmp.name, turnstile_secret="s", verify_fn=lambda s, t, ip: t == "good")
+        self.pub = web.PublicConfig(guard, sitekey="site-key", contact="abuse@example.org", base="/pqc")
+        handler = web.make_handler(FakePolicy(), web.Limiter(10, 2), self.pub)
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def tearDown(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+        scan.tls_one = self._orig
+        self.tmp.cleanup()
+
+    def fake_tls(self, host, port=443, sni=None, label=None, profile=None, **kw):
+        self.scans.append((host, port, sni, profile))
+        return {"type": "tls", "label": label, "host": host, "port": port, "modes": {}, "fingerprint": {},
+                "verdict": {"kex": "pqc_default", "kex_label": "預設協商 ML-KEM", "findings": []}, "recommendations": [], "withheld": []}
+
+    def req(self, method, path, body=None, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", self.srv.server_address[1], timeout=10)
+        data = urllib.parse.urlencode(body).encode() if isinstance(body, dict) else body
+        h = {"Content-Type": "application/x-www-form-urlencoded", **(headers or {})}
+        c.request(method, path, body=data, headers=h)
+        r = c.getresponse()
+        out = (r.status, r.read().decode(), dict(r.getheaders()))
+        c.close()
+        return out
+
+    def scan_json(self, **form):
+        st, body, _ = self.req("POST", "/pqc/api/scan", form)
+        return st, json.loads(body)
+
+    def test_pages(self):
+        st, body, h = self.req("GET", "/pqc/")
+        self.assertEqual(st, 200)
+        self.assertIn('data-sitekey="site-key"', body)
+        self.assertIn('action="/pqc/scan" method="post"', body)
+        self.assertIn("frame-src https://challenges.cloudflare.com", h["Content-Security-Policy"])
+        self.assertEqual(self.req("GET", "/pqc")[0], 301)
+        self.assertEqual(self.req("GET", "/")[0], 404)
+        st, body, _ = self.req("GET", "/pqc/terms")
+        self.assertIn("abuse@example.org", body)
+        self.assertEqual(self.req("GET", "/pqc/scan?target=example.com")[0], 405)
+        self.assertEqual(self.req("GET", "/pqc/healthz")[0], 200)
+
+    def test_rejections(self):
+        cases = [({"target": "1.1.1.1", "cf-turnstile-response": "good"}, 400),
+                 ({"target": "example.com", "type": "ssh", "cf-turnstile-response": "good"}, 400),
+                 ({"target": "example.com:8443", "cf-turnstile-response": "good"}, 400),
+                 ({"target": "example.com", "profile": "x", "cf-turnstile-response": "good"}, 400),
+                 ({"target": "example.com"}, 403),
+                 ({"target": "example.com", "cf-turnstile-response": "bad"}, 403),
+                 ({"target": "internal.example", "cf-turnstile-response": "good"}, 400)]
+        for form, code in cases:
+            self.assertEqual(self.scan_json(**form)[0], code, form)
+        self.assertEqual(self.scans, [])
+        self.assertEqual(self.req("POST", "/pqc/api/scan", b"x" * (web.MAX_BODY + 1))[0], 413)
+
+    def test_scan_cache_and_audit(self):
+        hdr = {"CF-Connecting-IP": "203.0.113.77"}
+        for _ in range(2):
+            st, body, _ = self.req("POST", "/pqc/scan", {"target": "https://Example.com/", "cf-turnstile-response": "good"}, hdr)
+            self.assertEqual(st, 200)
+            self.assertIn("PQC 檢測報告", body)
+        self.assertEqual(self.scans, [("203.0.113.10", 443, "example.com", None)])
+        st, env = self.scan_json(target="example.com", profile="cnsa2", **{"cf-turnstile-response": "good"})
+        self.assertEqual(st, 200)
+        self.assertEqual(env["schema"], scan.SCHEMA)
+        self.assertEqual(len(self.scans), 2)
+        logs = [json.loads(x) for p in pathlib.Path(self.tmp.name).glob("*.jsonl") for x in p.read_text().splitlines()]
+        self.assertEqual([(x["ip"], x["status"], x["cache"]) for x in logs][:2], [("203.0.113.77", 200, False), ("203.0.113.77", 200, True)])
+        self.assertEqual(logs[0]["kex"], "pqc_default")
+
+
+if __name__ == "__main__":
+    unittest.main()

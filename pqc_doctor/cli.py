@@ -24,7 +24,7 @@ MSG = {
         "sni": "指定 SNI（掃 IP 或原站時使用）", "timeout": "每次握手逾時秒數",
         "ssh": "SSH 金鑰交換探測（不登入）", "ssh_targets": "host 或 host:port（預設 22）",
         "passive": "分析 pcap 或 tshark 抽出的 TSV", "pcap": "pcap 檔", "parsed": "含 clienthello.tsv、serverhello.tsv 的目錄",
-        "ex_start": "排除時段起點（epoch 秒，例如主動測試期間）", "ex_end": "排除時段終點（epoch 秒）",
+        "ex_start": "排除時段起點（epoch 秒，例如主動測試期間）", "ex_end": "排除時段終點（epoch 秒）", "no_src": "輸出不含來源 IP（per_src、client_no_pq_by_src），報告要給外部時使用",
         "fix": "查詢修補知識庫", "software": "條目 ID 或軟體名稱，例如 nginx", "list": "列出所有條目",
         "serve": "啟動網頁服務", "bind": "聽取位址", "port": "聽取埠",
         "allow": "允許掃描的 CIDR（內部模式）",
@@ -58,7 +58,7 @@ MSG = {
         "sni": "SNI to send (when scanning an IP address or an origin)", "timeout": "timeout per handshake, in seconds",
         "ssh": "SSH key exchange probe (no login)", "ssh_targets": "host or host:port (default 22)",
         "passive": "analyze a pcap or TSV files extracted with tshark", "pcap": "pcap file", "parsed": "directory with clienthello.tsv and serverhello.tsv",
-        "ex_start": "start of a period to exclude (epoch seconds, for example while active tests ran)", "ex_end": "end of the period to exclude (epoch seconds)",
+        "ex_start": "start of a period to exclude (epoch seconds, for example while active tests ran)", "ex_end": "end of the period to exclude (epoch seconds)", "no_src": "leave out source IPs (per_src, client_no_pq_by_src), for reports shared outside",
         "fix": "look up the remediation knowledge base", "software": "entry ID or software name, for example nginx", "list": "list all entries",
         "serve": "start the web service", "bind": "address to listen on", "port": "port to listen on",
         "allow": "CIDR allowed as a scan target (internal mode)",
@@ -158,7 +158,7 @@ def cmd_ssh(args):
 
 def cmd_passive(args):
     ex = (args.exclude_start, args.exclude_end) if args.exclude_start else None
-    res = passive.analyze(pcap=args.pcap, parsed_dir=args.parsed, exclude=ex)
+    res = passive.analyze(pcap=args.pcap, parsed_dir=args.parsed, exclude=ex, include_src=not args.no_src)
     print(json.dumps(res, ensure_ascii=False, indent=2))
 
 
@@ -246,6 +246,7 @@ def main(argv=None):
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--pcap", help=m["pcap"]); g.add_argument("--parsed", help=m["parsed"])
     p.add_argument("--exclude-start", type=float, help=m["ex_start"]); p.add_argument("--exclude-end", type=float, help=m["ex_end"])
+    p.add_argument("--no-src", action="store_true", help=m["no_src"])
     p.set_defaults(fn=cmd_passive)
 
     p = add("fix", "fix")

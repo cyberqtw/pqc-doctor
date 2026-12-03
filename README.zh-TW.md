@@ -5,7 +5,7 @@
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.4.0（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文）。授權 Apache-2.0。
+狀態：v0.4.1（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文；被動分析可依來源 IP 認出設備）。授權 Apache-2.0。
 
 - 線上檢測：https://pqc.cyberq.tw/ （不用安裝，一次檢查一個網域的 443 埠；即本專案的 `serve --public`，由 CyberQ 賽博客營運）
 - 專案網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫、本機報告檢視器、[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)；英文版在 https://cyberqtw.github.io/pqc-doctor/en/ ；不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
@@ -38,7 +38,7 @@
 | `ssh` | 讀取伺服器 KEXINIT 的金鑰交換與主機金鑰清單，判定 mlkem768x25519（FIPS 203）、sntrup761（非 NIST）或無 PQC，以及是否提供 ML-DSA 主機金鑰。不登入 |
 | `--inventory` | NSA 盤點格式 CSV：協商群組、交握簽章、葉憑證與上層憑證金鑰、TLS 1.2 DHE、SSH 主機金鑰、非 CNSA 項目 |
 | `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證 |
-| `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組 |
+| `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組。0.4.1 起另列來源 IP（`per_src`：每台設備的連線數、有宣告 PQC、沒宣告 PQC、協商到 PQC；`client_no_pq_by_src`：來源、JA4、SNI），可以認出是哪台設備不支援；報告要給外部時加 `--no-src` 拿掉 |
 | `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；OpenSSH ML-DSA 主機金鑰；IIS 未實測） |
 | `serve` | 網頁服務，含 SSRF 防護（位址檢查、解析後以 IP 連線、埠白名單、速率限制）；`--public` 為公開模式，見下方「公開模式」 |
 | `mcp` | stdio MCP 伺服器，給 Claude Code 等代理人使用；手冊在 `skill/pqc-doctor/SKILL.md` |
@@ -60,7 +60,8 @@ docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inven
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # 加做 CNSA 2.0
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm pqc-doctor:dev --lang zh scan example.com                    # 繁體中文輸出（容器預設英文）
-docker run --rm -v $PWD/cap:/cap pqc-doctor:dev passive --pcap /cap/traffic.pcapng
+docker run --rm -v $PWD/cap:/cap pqc-doctor:dev --lang zh passive --pcap /cap/traffic.pcapng
+docker run --rm -v $PWD/cap:/cap pqc-doctor:dev --lang zh passive --pcap /cap/traffic.pcapng --no-src   # 不含來源 IP
 
 # 網頁（內部網段需明確允許）
 docker run -d -p 8792:8792 pqc-doctor:dev serve --bind 0.0.0.0 --allow 192.168.1.0/24

@@ -24,6 +24,7 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 
 - 三軸分開寫：**金鑰交換**（是否協商 ML-KEM）、**協定底線**（TLS 1.2 無法承載混合群組，要先升 TLS 1.3）、**憑證簽章**（目前幾乎都是 ECDSA／RSA，ML-DSA 另案規劃）。不要給單一的「PQC ready／not ready」。
 - 主動掃描可以說「支援／不支援」，但要註明是掃描當下、從掃描位置看到的結果。被動分析（`analyze_pcap`）只能說「有觀察到／沒觀察到」。
+- `analyze_pcap` 的 `per_src`、`client_no_pq_by_src` 含來源 IP（內部設備位址），用來指出是哪台設備沒宣告 PQC；要寫成給外部看的報告時先問使用者，或以 `include_src: false` 重跑。
 - `kex = pqc_not_preferred`：伺服器支援 ML-KEM 但會選傳統群組，屬設定問題，不是函式庫問題。
 - `hrr = accepts_classical_share`：伺服器支援 ML-KEM，但用戶端只預送 X25519 時直接接受。這不是缺陷，只是被動盤點會誤判。
 - `hrr = inconclusive`：只提供 X25519 與 ML-KEM 時握手失敗，常見於只支援 NIST 曲線的伺服器，不要解讀為拒絕 PQC。

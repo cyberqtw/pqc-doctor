@@ -51,10 +51,12 @@ TOOLS = [
      "inputSchema": {"type": "object", "properties": {"lang": LANG_PROP}}},
     {"name": "analyze_pcap",
      "description": "Analyzes a pcap readable on the server (or a directory of TSV files already extracted with tshark) and counts the groups offered by clients and finally negotiated. "
-                    "Passive results can only say observed or not observed; they cannot see QUIC or services outside the capture window.",
+                    "Passive results can only say observed or not observed; they cannot see QUIC or services outside the capture window. "
+                    "per_src and client_no_pq_by_src list source IPs so you can tell which device lacks PQC; set include_src to false to leave them out.",
      "inputSchema": {"type": "object", "properties": {
          "pcap": {"type": "string"}, "parsed_dir": {"type": "string"},
-         "exclude_start": {"type": "number"}, "exclude_end": {"type": "number"}}}},
+         "exclude_start": {"type": "number"}, "exclude_end": {"type": "number"},
+         "include_src": {"type": "boolean", "description": "Include source IPs (default true)."}}}},
 ]
 
 MSG = {"zh": {"not_found": "找不到 {name}。可用：{ids}", "verified": "已驗證", "unverified": "未驗證", "need_pcap": "需要 pcap 或 parsed_dir",
@@ -121,7 +123,8 @@ def call(name, args):
         ex = (args["exclude_start"], args["exclude_end"]) if args.get("exclude_start") else None
         if not (args.get("pcap") or args.get("parsed_dir")):
             return _text(m["need_pcap"], is_error=True)
-        res = passive.analyze(pcap=args.get("pcap"), parsed_dir=args.get("parsed_dir"), exclude=ex)
+        res = passive.analyze(pcap=args.get("pcap"), parsed_dir=args.get("parsed_dir"), exclude=ex,
+                              include_src=args.get("include_src", True) is not False)
         return _text(json.dumps(res, ensure_ascii=False, indent=2), res)
     return _text(m["unknown"].format(name=name), is_error=True)
 

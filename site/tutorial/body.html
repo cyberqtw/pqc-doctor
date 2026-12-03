@@ -21,11 +21,11 @@ docker build -t pqc-doctor:dev .
 docker run --rm --entrypoint sh pqc-doctor:dev -c 'openssl version; ssh -V'
 </code></pre>
 <p>映像以 Alpine 3.24 為底，約 211 MB。我們在已有基底映像的機器上重新建置花了 8.7 秒，映像內是 OpenSSL 3.5.10（12 月 1 日剛發布）與 OpenSSH 10.3p1。Dockerfile 沒有鎖定套件版本，每次建置會拿到 Alpine 當下的版本，所以每份報告開頭都會記下 OpenSSL 與 OpenSSH 版本，比對前後兩次結果時要先看這一行。</p>
-<p>最基本的用法：</p>
-<pre><code>docker run --rm pqc-doctor:dev scan example.com                    # TLS
-docker run --rm pqc-doctor:dev ssh git.example.com                 # SSH
-docker run --rm pqc-doctor:dev scan example.com --profile cnsa2     # 加做 CNSA 2.0
-docker run --rm pqc-doctor:dev fix nginx                           # 查修補步驟
+<p>最基本的用法（0.4.0 起輸出語言依系統語系，Docker 容器沒有設定語系時會顯示英文，所以本文範例都加上 <code>--lang zh</code> 指定繁體中文）：</p>
+<pre><code>docker run --rm pqc-doctor:dev --lang zh scan example.com                    # TLS
+docker run --rm pqc-doctor:dev --lang zh ssh git.example.com                 # SSH
+docker run --rm pqc-doctor:dev --lang zh scan example.com --profile cnsa2     # 加做 CNSA 2.0
+docker run --rm pqc-doctor:dev --lang zh fix nginx                           # 查修補步驟
 </code></pre>
 <h2 id="s3">實測一：9 個公開網站</h2>
 <p>我們先在內網部署的 pqc-doctor 網頁版逐一輸入網域，再用 CLI 一次掃描目標清單，兩邊的判定逐項比對一致。網頁版就是 <code>serve</code> 子命令，輸入網域、選 TLS 或 SSH、選一般檢查或加做 CNSA 2.0 即可。</p>
@@ -37,7 +37,7 @@ cyberq cyberq.tw 443 cyberq.tw
 github github.com 443 github.com
 ms-login login.microsoftonline.com 443 login.microsoftonline.com
 EOF
-docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt \
+docker run --rm -v $PWD/out:/out pqc-doctor:dev --lang zh scan -f /out/targets.txt \
   --json /out/public.json --inventory /out/public-inventory.csv --html /out/public.html
 </code></pre>
 <p>結果如下（2026 年 12 月 3 日，台灣網路）：</p>
@@ -67,8 +67,8 @@ docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt \
 <p>NSA 要的是一張表，不是一句「已支援 PQC」。<code>--inventory</code> 會輸出 CSV，一列一個服務，欄位對應公告要求記錄的項目：</p>
 <figure><table><thead><tr><th>欄位</th><th>內容</th></tr></thead><tbody><tr><td>protocol、kex_negotiated、pqc_kex</td><td>協定版本、實際協商的群組、能協商的後量子群組</td></tr><tr><td>handshake_sig</td><td>交握簽章演算法，例如 ecdsa_secp256r1_sha256</td></tr><tr><td>leaf_key、leaf_class</td><td>葉憑證金鑰與三分類</td></tr><tr><td>chain</td><td>上層憑證逐張列出，例如「WE1=EC P-256，GTS Root R4=EC P-384」</td></tr><tr><td>tls12_dhe</td><td>TLS 1.2 是否接受有限體 DHE 及群組大小</td></tr><tr><td>ssh_hostkeys</td><td>SSH 主機金鑰清單</td></tr><tr><td>non_cnsa</td><td>彙整所有非 CNSA 項目與原因</td></tr><tr><td>cnsa2</td><td>加 <code>--profile cnsa2</code> 時的 CNSA 2.0 判定</td></tr></tbody></table></figure>
 <p>TLS 與 SSH 分開跑，輸出的欄位相同，可以直接合併成一張表：</p>
-<pre><code>docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/tls.csv
-docker run --rm -v $PWD/out:/out pqc-doctor:dev ssh git.example.com --inventory /out/ssh.csv
+<pre><code>docker run --rm -v $PWD/out:/out pqc-doctor:dev --lang zh scan -f /out/targets.txt --inventory /out/tls.csv
+docker run --rm -v $PWD/out:/out pqc-doctor:dev --lang zh ssh git.example.com --inventory /out/ssh.csv
 </code></pre>
 <p>產出的 JSON 報告與 CSV 都可以拖進 <a href="https://cyberqtw.github.io/pqc-doctor/viewer.html">報告檢視器</a> 瀏覽。檢視器是純前端頁面，以 CSP 禁止任何網路連線，檔案不會離開瀏覽器，適合把內網掃描結果交給沒有命令列環境的同事看。</p>
 <h2 id="s6">教學二：把一台 nginx 修到支援 ML-KEM</h2>
@@ -76,7 +76,7 @@ docker run --rm -v $PWD/out:/out pqc-doctor:dev ssh git.example.com --inventory 
 <pre><code>docker network create pqc-article
 docker run -d --name art-s2 --network pqc-article --network-alias s2 \
   -v $PWD/certs:/certs:ro -v $PWD/s2.conf:/etc/nginx/nginx.conf:ro nginx:alpine
-docker run --rm --network pqc-article pqc-doctor:dev scan s2:8443 --sni lab.test
+docker run --rm --network pqc-article pqc-doctor:dev --lang zh scan s2:8443 --sni lab.test
 </code></pre>
 <p><strong>第一步：系統套件版 nginx 連結 OpenSSL 3.0</strong>　Ubuntu 24.04 的 nginx 連結 OpenSSL 3.0.13，掃描結果是不支援 ML-KEM，只協商 X25519。報告同時給出 nginx 與「作業系統內建 OpenSSL 3.0 系列」兩條建議。如果直接把 X25519MLKEM768 加進 <code>ssl_ecdh_curve</code>，<code>nginx -t</code> 會失敗，因為 OpenSSL 3.0 根本不認得這個群組名稱。正確順序是先升函式庫，再改設定。</p>
 <figure><img src="shots/pqc-doctor-lab-ubuntu-nginx.webp" alt="Ubuntu 24.04 nginx 掃描結果為不支援 ML-KEM，加入 X25519MLKEM768 後 nginx -t 失敗" loading="lazy"><figcaption>Ubuntu 24.04 的 nginx：不支援 ML-KEM；在 OpenSSL 3.0 上直接加群組，nginx -t 回 group 'X25519MLKEM768' cannot be set</figcaption></figure>
@@ -125,7 +125,7 @@ ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1:secp384r1;
 </code></pre>
 <p>我們請它檢查 github.com 的 SSH 並條列主機金鑰盤點結果，它呼叫 <code>scan_ssh</code> 後的回答與 CLI 結果一致，也照手冊規則把 GitHub 標為「該服務尚未支援」，沒有寫成使用者要修補的項目。</p>
 <figure><img src="shots/pqc-doctor-mcp-claude-code.webp" alt="Claude Code 透過 pqc-doctor MCP 檢查 github.com SSH 的回答" loading="lazy"><figcaption>透過 MCP 呼叫 scan_ssh，回答中把非 CNSA 項目寫成合規分類，沒有寫成已被攻破</figcaption></figure>
-<p><strong>被動分析</strong>　<code>passive</code> 子命令可以分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商的群組。本次沒有另外實測，用法與限制請參考前一篇〈<a href="https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/">ExtraHop PQC Readiness 實測</a>〉。被動分析只能說「有觀察到」或「沒觀察到」，不能像主動掃描那樣說「支援」或「不支援」。</p>
+<p><strong>被動分析</strong>　<code>passive</code> 子命令可以分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商的群組。0.4.1 起報告另列來源 IP（<code>per_src</code>、<code>client_no_pq_by_src</code>），在工控等鏡像埠環境可以認出是哪台設備沒有宣告 PQC；報告要給外部時加 <code>--no-src</code> 拿掉。本次沒有另外實測，用法與限制請參考前一篇〈<a href="https://cyberq.tw/2026/11/24/extrahop-pqc-readiness-ai-skill-tls-field-test/">ExtraHop PQC Readiness 實測</a>〉。被動分析只能說「有觀察到」或「沒觀察到」，不能像主動掃描那樣說「支援」或「不支援」。</p>
 <figure><img src="shots/pqc-doctor-pages-remedies.webp" alt="pqc-doctor 修補知識庫頁面" loading="lazy"><figcaption>修補知識庫公開在 GitHub Pages，只收錄 lab 實測過的條目</figcaption></figure>
 <h2 id="s11">範圍與限制</h2>
 <ul>

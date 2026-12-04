@@ -37,13 +37,14 @@
 
 | 功能 | 說明 |
 |---|---|
-| `scan` | TLS 五種模式握手：預設、只給 ML-KEM、只給傳統群組、HRR 測試（`X25519MLKEM768:*X25519`）、TLS 1.2 有限體 DHE。判定金鑰交換、協定底線、憑證三軸，憑證鏈逐張分類，並對應 NSA 六步給出處置分類（`verdict.nsa`） |
+| `scan` | TLS 五種模式握手：預設、只給 ML-KEM、只給傳統群組、HRR 測試（`X25519MLKEM768:*X25519`）、TLS 1.2 有限體 DHE。判定金鑰交換、協定底線、憑證三軸，憑證鏈逐張分類，並對應 NSA 六步給出處置分類（`verdict.nsa`）。0.5.1 起也檢測 STARTTLS 服務：`smtp://`、`submission://`、`imap://`、`pop3://`、`ftp://`、`ldap://`、`postgres://`、`mysql://`、`xmpp://` 前綴，或埠號 25、587、143、110、21、389、5432、3306、5222（可用 `--starttls` 指定）；郵件與 FTP 伺服器軟體由明文歡迎訊息辨識 |
 | `ssh` | 讀取伺服器 KEXINIT 的金鑰交換與主機金鑰清單，判定 mlkem768x25519（FIPS 203）、sntrup761（非 NIST）或無 PQC，以及是否提供 ML-DSA 主機金鑰。不登入 |
 | `--inventory` | NSA 盤點格式 CSV：協商群組、交握簽章、葉憑證與上層憑證金鑰、TLS 1.2 DHE、SSH 主機金鑰、非 CNSA 項目；0.5.0 起另有 `leaf_issuer`、`leaf_not_after`、`days_left`、`owner`、`priority`、`action`、`nsa_steps`（加在尾端，原有欄位不變） |
+| `--fail-on` | 0.5.1 起，給 CI 與排程用的閘門：`no-mlkem`、`high`、`medium`、`non-cnsa`、`cnsa2`、`mitigate`、`unreachable`、`cert-days=N`（逗號分隔）。任一目標符合就在寫完報告後以結束碼 3 結束，JSON 多一個 `gate` 欄位。另附 GitHub Action（`action.yml`） |
 | `--mitigation` | 同一格式，只輸出處置分類為 `mitigate` 的列（RSA 或 DH 低於 2048 位元、TLS 1.2 以下、SSH 只有 ssh-rsa／ssh-dss 主機金鑰） |
 | `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證。0.5.0 起加查 NSA 六步第 2 步：伺服器是否仍接受只給 X25519／P-256、ffdhe2048、非 CNSA 1.0 的 TLS 1.2 套件或 TLS 1.0／1.1（共 11 次握手） |
 | `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組。0.4.1 起另列來源 IP（`per_src`：每台設備的連線數、有宣告 PQC、沒宣告 PQC、協商到 PQC；`client_no_pq_by_src`：來源、JA4、SNI），可以認出是哪台設備不支援；報告要給外部時加 `--no-src` 拿掉。0.5.0 起統計 QUIC 的 ClientHello（`by_transport`），SSH KEXINIT 的協商結果整理在 `ssh` |
-| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；國家安全系統移除弱選項的設定（nginx、Apache、HAProxy）；OpenSSH ML-DSA 主機金鑰；IIS 以 Windows Server 2025 VM 實測） |
+| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Postfix、Dovecot、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；國家安全系統移除弱選項的設定（nginx、Apache、HAProxy）；OpenSSH ML-DSA 主機金鑰；IIS 以 Windows Server 2025 VM 實測） |
 | `serve` | 網頁服務，含 SSRF 防護（位址檢查、解析後以 IP 連線、埠白名單、速率限制）；`--public` 為公開模式，見下方「公開模式」 |
 | `mcp` | stdio MCP 伺服器，給 Claude Code 等代理人使用（`claude mcp add pqc-doctor -- docker run --rm -i ghcr.io/cyberqtw/pqc-doctor:latest mcp`）；手冊在 `skill/pqc-doctor/SKILL.md`，其他用戶端的設定見 [MCP 頁](https://cyberqtw.github.io/pqc-doctor/mcp.html) |
 
@@ -64,6 +65,8 @@ docker run --rm pqc-doctor:dev ssh git.example.com
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/inventory.csv   # NSA 盤點表
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --mitigation /out/mitigation.csv # 只列要評估緩解計畫的項目
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # 加做 CNSA 2.0
+docker run --rm pqc-doctor:dev scan smtp://mx.example.com imap://mail.example.com mail.example.com:993   # STARTTLS 與郵件埠
+docker run --rm pqc-doctor:dev scan -f /out/targets.txt --fail-on no-mlkem,cert-days=30   # 任一目標符合就以結束碼 3 結束
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm pqc-doctor:dev --lang zh scan example.com                    # 繁體中文輸出（容器預設英文）
 docker run --rm -v $PWD/cap:/cap pqc-doctor:dev --lang zh passive --pcap /cap/traffic.pcapng
@@ -78,6 +81,30 @@ claude --mcp-config lab/mcp.json     # 或暫時掛載（不寫入設定）
 ```
 
 目標清單檔格式：每行 `label host port [sni]` 或 `host[:port]`，`#` 為註解。行尾可加 `owner=名稱 priority=數字`（值不含空白），會寫進結果與盤點表的同名欄位。
+
+### 閘門與 GitHub Action
+
+`--fail-on` 讓掃描變成 CI 或排程的檢查：結束碼 0 表示全部通過，3 表示至少一個目標符合條件（1 為執行錯誤、2 為參數錯誤）。報告照常寫出，摘要印在標準錯誤。
+
+```yaml
+# .github/workflows/pqc.yml
+on:
+  schedule: [{cron: "0 1 * * 1"}]
+  workflow_dispatch:
+jobs:
+  pqc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cyberqtw/pqc-doctor@v0.5.1
+        with:
+          args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: pqc-doctor, path: pqc-doctor-out}
+```
+
+repo 以唯讀方式掛在 `/work`，報告寫到 `output-dir`（預設 `pqc-doctor-out`）。參數只依空白切分。GitHub 代管的 runner 只連得到公開目標，內部服務請用自架 runner。
 
 ### 公開模式（`serve --public`）
 

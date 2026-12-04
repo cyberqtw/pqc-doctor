@@ -14,7 +14,7 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 
 ## 流程
 
-1. 收集目標：網域、IP:port、SSH 主機。若網站在 CDN 後方，另外問原站 IP，用 `scan_tls` 帶 `sni` 掃原站。
+1. 收集目標：網域、IP:port、SSH 主機、郵件伺服器（`smtp://`、`imap://` 等前綴或 25、587、143 等埠會走 STARTTLS，`scan_tls` 的 `starttls` 參數可指定）。若網站在 CDN 後方，另外問原站 IP，用 `scan_tls` 帶 `sni` 掃原站。
 2. 掃描：TLS 用 `scan_tls`，SSH 用 `scan_ssh`。一次最多 20 個目標。每個工具都可帶 `lang`（`en` 或 `zh`）選回傳文字的語言，不帶時依伺服器語系；回答一律用使用者的語言。使用者是國家安全系統、國防供應鏈或明確提到 CNSA 2.0 時，加 `profile: "cnsa2"`。
 3. 解讀：照「報告規則」整理。
 4. 修補：結果附的 `recommendations` 已依軟體挑好；需要細節時用 `recommend_fix`。
@@ -31,6 +31,7 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 - Kyber 草案群組（X25519Kyber768Draft00）與 ML-KEM 分開報告。
 - SSH 只有 sntrup761x25519 時要說明「有後量子保護，但不是 NIST 標準」。
 - `behind_cdn`：結果代表訪客到 CDN 邊緣，原站要另外掃。
+- STARTTLS 結果（`starttls` 欄位、標籤如 `smtp://mx:25`）代表外部寄件伺服器或郵件用戶端與該主機之間；MX 前面有郵件閘道時，閘道要另外掃。
 - `withheld` 列出的修補條目尚未經 lab 驗證，不要當成建議輸出，可以提到「知識庫有未驗證條目」。
 - `verdict.inventory` 對應 NSA 2026-12-02 公告要求的盤點欄位，使用者要「盤點表」時整理成表格。`non_cnsa` 表示 CNSA 1.0 與 2.0 都未核准，
   **不要說成「已被攻破」**：P-256、X25519、Ed25519 是否已被攻破沒有公開證據，只是部分專家依公告內容做的推論。

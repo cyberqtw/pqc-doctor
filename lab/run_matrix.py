@@ -69,10 +69,21 @@ CLASSIC_HOSTKEYS = ("-o HostKey=/etc/ssh/ssh_host_ed25519_key -o HostKey=/etc/ss
                     "-o HostKey=/etc/ssh/ssh_host_rsa_key")
 MLDSA_HOSTKEYS = "-o HostKey=/etc/ssh/ssh_host_mldsa44_ed25519_key " + CLASSIC_HOSTKEYS
 
+# STARTTLS（2026-12-04 新增）：Postfix（SMTP 25）與 Dovecot（IMAP 143）
+POSTFIX_BASE = ("postconf -e myhostname=lab.test smtpd_tls_cert_file=/certs/server.crt smtpd_tls_key_file=/certs/server.key "
+                "smtpd_tls_security_level=may maillog_file=/dev/stdout")
+POSTFIX_PINNED = "tls_eecdh_auto_curves='X25519 prime256v1 secp384r1'"
+POSTFIX_SNIPPET = "tls_eecdh_auto_curves='X25519MLKEM768 X25519 prime256v1 secp384r1'"
+APK_POSTFIX = "apk add -q --no-cache postfix >/dev/null && " + POSTFIX_BASE + " {opt} && exec postfix start-fg"
+APT_POSTFIX = POSTFIX_BASE + " {opt} && exec postfix start-fg"
+DOVECOT_PINNED = "ssl_curve_list = X25519:prime256v1:secp384r1"
+DOVECOT_SNIPPET = "ssl_curve_list = X25519MLKEM768:X25519:prime256v1:secp384r1"
+APK_DOVECOT = "apk add -q --no-cache dovecot >/dev/null && exec dovecot -F -c /lab/dovecot.conf"
 
-def case(name, remedy, kind, image, conf, include, expect, cmd=None, conf_path=None, extra=None):
+
+def case(name, remedy, kind, image, conf, include, expect, cmd=None, conf_path=None, extra=None, port=None, starttls=None):
     return dict(name=name, remedy=remedy, kind=kind, image=image, conf=conf, include=include,
-                expect=expect, cmd=cmd, conf_path=conf_path, extra=extra or {})
+                expect=expect, cmd=cmd, conf_path=conf_path, extra=extra or {}, port=port, starttls=starttls)
 
 
 CASES = [
@@ -192,6 +203,20 @@ CASES = [
          cmd=["sh", "-c", EDGE_SSHD.format(opt=CLASSIC_HOSTKEYS)]),
     case("hostkey-edge-snippet", "openssh-mldsa-hostkey", "ssh-hostkey", "alpine:edge", None, "", "hostkey_pqc",
          cmd=["sh", "-c", EDGE_SSHD.format(opt=MLDSA_HOSTKEYS)]),
+
+    # ---- 2026-12-04：STARTTLS（0.5.1）----
+    case("postfix-ubuntu2404-default", "postfix", "tls", UBUNTU, None, "", "no_pqc",
+         cmd=["sh", "-c", APT_POSTFIX.format(opt="")], port=25, starttls="smtp"),
+    case("postfix-ubuntu2404-snippet", "postfix", "tls", UBUNTU, None, "", "no_pqc",
+         cmd=["sh", "-c", APT_POSTFIX.format(opt=POSTFIX_SNIPPET)], port=25, starttls="smtp"),
+    *[case(f"postfix-alpine3.24-{v}", "postfix", "tls", "alpine:3.24", None, "", exp,
+           cmd=["sh", "-c", APK_POSTFIX.format(opt=opt)], port=25, starttls="smtp")
+      for v, opt, exp in (("default", "", "pqc_default"), ("pinned", POSTFIX_PINNED, "no_pqc"), ("snippet", POSTFIX_SNIPPET, "pqc_default"))],
+    case("dovecot-ubuntu2404-default", "dovecot", "tls", UBUNTU, "dovecot23.conf", "", "no_pqc",
+         cmd=["dovecot", "-F", "-c", "/lab/dovecot.conf"], conf_path="/lab/dovecot.conf", port=143, starttls="imap"),
+    *[case(f"dovecot-alpine3.24-{v}", "dovecot", "tls", "alpine:3.24", "dovecot.conf", inc, exp,
+           cmd=["sh", "-c", APK_DOVECOT], conf_path="/lab/dovecot.conf", port=143, starttls="imap")
+      for v, inc, exp in (("default", "", "pqc_default"), ("pinned", DOVECOT_PINNED, "no_pqc"), ("snippet", DOVECOT_SNIPPET, "pqc_default"))],
 ]
 
 
@@ -259,8 +284,10 @@ def start(c):
 def scan(c):
     is_tls = c["kind"].startswith("tls")
     sub = "scan" if is_tls else "ssh"
-    target = f"{c['name']}:8443" if is_tls else f"{c['name']}:22"
+    target = f"{c['name']}:{c['port'] or (8443 if is_tls else 22)}"
     extra = ["--sni", "lab.test", "--timeout", "6"] if is_tls else []
+    if c["starttls"]:
+        extra += ["--starttls", c["starttls"]]
     if c["kind"] in ("tls-cnsa2", "tls-weak"):
         extra += ["--profile", "cnsa2"]
     for _ in range(20):
@@ -321,6 +348,9 @@ def main():
                    "expect": c["expect"], "got": got, "pass": got == c["expect"]}
             if c["kind"].startswith("tls") and res and "modes" in res:
                 row["default_group"] = res["modes"]["default"].get("group")
+                if c["starttls"]:
+                    row["software"] = (res.get("fingerprint") or {}).get("primary")
+                    row["greeting"] = (res.get("fingerprint") or {}).get("greeting")
                 if "cnsa2_kex" in res["modes"]:
                     row["cnsa2_group"] = res["modes"]["cnsa2_kex"].get("group") or res["modes"]["cnsa2_kex"].get("error")
                 if c["kind"] == "tls-dhe":
@@ -344,7 +374,7 @@ def main():
             sh(["docker", "network", "rm", NET], check=False)
     images = {c["image"]: sh(["docker", "image", "inspect", "-f", "{{.Id}}", c["image"]], check=False).stdout.strip()[:19] for c in cases}
     out = {"date": dt.date.today().isoformat(), "scanner": SCANNER, "images": images, "results": rows}
-    stamp = dt.date.today().strftime("%Y%m%d")
+    stamp = dt.date.today().strftime("%Y%m%d") + (f"-only-{a.only}" if a.only else "")  # 部分重跑不覆蓋整輪結果
     (LAB / f"results-{stamp}.json").write_text(json.dumps(out, ensure_ascii=False, indent=2))
     print(f"\n{sum(r['pass'] for r in rows)}/{len(rows)} 通過，結果寫入 lab/results-{stamp}.json")
     sys.exit(0 if all(r["pass"] for r in rows) else 1)

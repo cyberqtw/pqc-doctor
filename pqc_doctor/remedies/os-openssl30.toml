@@ -3,8 +3,8 @@ name = "作業系統內建 OpenSSL 3.0 系列"
 detect = ["ubuntu", "debian", "rhel"]
 protocol = "tls"
 verified = true
-verified_on = "2026-11-24 lab：Ubuntu 24.04 套件版 nginx、Apache、HAProxy 預設都不支援 ML-KEM（Debian 12、RHEL 9 未實測）"
-summary = "Ubuntu 24.04（OpenSSL 3.0.13）、Debian 12、RHEL 9 的系統 OpenSSL 不支援 ML-KEM。用系統套件的 nginx、Apache、Postfix 等都會受限。"
+verified_on = "2026-11-24 lab：Ubuntu 24.04 套件版 nginx、Apache、HAProxy 預設都不支援 ML-KEM，2026-12-04 加測 Postfix、Dovecot 結果相同（Debian 12、RHEL 9 未實測）"
+summary = "Ubuntu 24.04（OpenSSL 3.0.13）、Debian 12、RHEL 9 的系統 OpenSSL 不支援 ML-KEM。用系統套件的 nginx、Apache、Postfix、Dovecot 等都會受限。"
 requires = ""
 steps = [
   "長期解法：升級到內建 OpenSSL 3.5 的作業系統版本。",
@@ -18,8 +18,8 @@ sources = []
 
 [en]
 name = "Operating system OpenSSL 3.0 series"
-verified_on = "2026-11-24 lab: the Ubuntu 24.04 distribution packages of nginx, Apache and HAProxy all do not support ML-KEM by default (Debian 12 and RHEL 9 not tested)"
-summary = "The system OpenSSL on Ubuntu 24.04 (OpenSSL 3.0.13), Debian 12 and RHEL 9 does not support ML-KEM. Nginx, Apache, Postfix and others installed from system packages are all limited."
+verified_on = "2026-11-24 lab: the Ubuntu 24.04 distribution packages of nginx, Apache and HAProxy all do not support ML-KEM by default, and Postfix and Dovecot added on 2026-12-04 behave the same (Debian 12 and RHEL 9 not tested)"
+summary = "The system OpenSSL on Ubuntu 24.04 (OpenSSL 3.0.13), Debian 12 and RHEL 9 does not support ML-KEM. Nginx, Apache, Postfix, Dovecot and others installed from system packages are all limited."
 requires = ""
 steps = [
   "Long-term fix: upgrade to an operating system release that bundles OpenSSL 3.5.",

@@ -37,8 +37,12 @@ TOOLS = [
                     "produce the NSA inventory fields and an NSA six-step action, and attach lab-verified remediation advice for the detected server software. "
                     "profile=cnsa2 adds six handshakes, including checks for weaker curves, ffdhe, TLS 1.2 suites outside CNSA 1.0 and TLS 1.0/1.1." + AUTH_NOTE,
      "inputSchema": {"type": "object", "properties": {
-         "targets": {"type": "array", "items": {"type": "string"}, "description": "host, host:port or https://host:port"},
+         "targets": {"type": "array", "items": {"type": "string"},
+                     "description": "host, host:port or https://host:port; smtp://, submission://, imap://, pop3://, ldap://, postgres:// and similar prefixes, "
+                                    "or ports 25, 587, 143, 110, 21, 389, 5432, 3306 and 5222, use STARTTLS"},
          "sni": {"type": "string", "description": "SNI to send when scanning an IP address or an origin behind a CDN"},
+         "starttls": {"type": "string", "enum": ["auto", "none", *scan.STARTTLS], "default": "auto",
+                      "description": "STARTTLS protocol; auto decides by prefix or port"},
          "include_unverified": {"type": "boolean", "default": False},
          "profile": PROFILE_PROP, "lang": LANG_PROP},
          "required": ["targets"]}},
@@ -102,9 +106,9 @@ def call(name, args):
         probe_tls.require_openssl(lang)
         jobs = []
         for t in args.get("targets", [])[:20]:
-            h, p = scan.parse_target(t, 443)
+            h, p, st = scan.parse_endpoint(t, 443, args.get("starttls") or "auto")
             jobs.append((scan.tls_one, dict(host=h, port=p, sni=args.get("sni"), include_unverified=bool(args.get("include_unverified")),
-                                            profile=_profile(args, lang))))
+                                            profile=_profile(args, lang), starttls=st)))
         env = scan.envelope(scan.run(jobs))
         return _text(report.markdown(env, lang), env)
     if name == "scan_ssh":

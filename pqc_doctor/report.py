@@ -162,7 +162,9 @@ def to_csv(env, lang="zh"):
 # 0.5.0 起在尾端加上追蹤欄位（NSA 六步指引第 1、4 步：排序、憑證到期與負責人、處置分類），舊欄位順序不變
 INV_COLS = ["target", "host", "port", "type", "scanned_at", "software", "protocol", "kex_negotiated", "pqc_kex",
             "handshake_sig", "leaf_key", "leaf_class", "chain", "tls12_dhe", "ssh_hostkeys", "non_cnsa", "cnsa2",
-            "leaf_issuer", "leaf_not_after", "days_left", "owner", "priority", "action", "nsa_steps"]
+            "leaf_issuer", "leaf_not_after", "days_left", "owner", "priority", "action", "nsa_steps",
+            # 0.5.1：STARTTLS 協定（smtp、imap 等，直接 TLS 為空白）
+            "starttls"]
 
 
 def _not_after(s):
@@ -197,7 +199,8 @@ def inventory_rows(env, lang="zh"):
                "scanned_at": env["generated_at"], "cnsa2": inv.get("cnsa2") or "",
                "non_cnsa": sep.join(i18n.non_cnsa(r) if lang == "en" else inv.get("non_cnsa") or []),
                "owner": r.get("owner") or "", "priority": r.get("priority") or "",
-               "action": n.get("action") or "", "nsa_steps": " ".join(map(str, n.get("steps") or []))}
+               "action": n.get("action") or "", "nsa_steps": " ".join(map(str, n.get("steps") or [])),
+               "starttls": r.get("starttls") or ""}
         if r.get("type") == "tls":
             leaf = inv.get("leaf") or {}
             row.update(software=(r.get("fingerprint") or {}).get("primary") or "", protocol=inv.get("protocol") or "",

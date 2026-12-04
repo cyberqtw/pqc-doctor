@@ -46,18 +46,63 @@ def parse_target(s, default_port):
     return host.lower(), port
 
 
+# STARTTLS：先以明文連線、再升級成 TLS 的服務（openssl s_client -starttls）
+STARTTLS = ("smtp", "imap", "pop3", "ftp", "ldap", "postgres", "mysql", "xmpp")
+STARTTLS_PORTS = {25: "smtp", 587: "smtp", 143: "imap", 110: "pop3", 21: "ftp", 389: "ldap",
+                  5432: "postgres", 3306: "mysql", 5222: "xmpp"}
+# 服務前綴：(STARTTLS 協定，None 表示直接 TLS；預設埠)
+SCHEMES = {"smtp": ("smtp", 25), "submission": ("smtp", 587), "imap": ("imap", 143), "pop3": ("pop3", 110),
+           "ftp": ("ftp", 21), "ldap": ("ldap", 389), "postgres": ("postgres", 5432), "postgresql": ("postgres", 5432),
+           "mysql": ("mysql", 3306), "xmpp": ("xmpp", 5222),
+           "smtps": (None, 465), "imaps": (None, 993), "pop3s": (None, 995), "ldaps": (None, 636), "ftps": (None, 990)}
+_SVC_SCHEME = re.compile(r"(?i)^([a-z0-9]+)://")
+
+
+def parse_endpoint(s, default_port=443, starttls="auto"):
+    """CLI、目標清單與 MCP 用：parse_target 的寫法之外，也接受 smtp://、imap://、smtps:// 等服務前綴。
+
+    回傳 (host, port, STARTTLS 協定或 None)。starttls：auto 依前綴或埠號判斷（25、587、143、110、21、389、
+    5432、3306、5222 走 STARTTLS），none 一律直接 TLS，其他值指定協定。
+    """
+    raw = unicodedata.normalize("NFKC", s or "").strip()
+    m = _SVC_SCHEME.match(raw)
+    proto, by_scheme = None, False
+    if m and m.group(1).lower() in SCHEMES:
+        proto, default_port = SCHEMES[m.group(1).lower()]
+        raw, by_scheme = raw[m.end():], True
+    host, port = parse_target(raw, default_port)
+    return host, port, (proto if by_scheme and starttls in (None, "auto") else resolve_starttls(port, starttls))
+
+
+def resolve_starttls(port, starttls="auto"):
+    """沒有服務前綴時的 STARTTLS 協定：auto 依埠號、none 不用、其他值為指定協定。"""
+    if starttls == "none":
+        return None
+    if starttls and starttls != "auto":
+        if starttls not in STARTTLS:
+            raise ValueError("unsupported starttls")
+        return starttls
+    return STARTTLS_PORTS.get(port)
+
+
 PROFILES = ("cnsa2",)
 
 
+# 目標清單行尾的追蹤欄位：owner、priority（NSA 盤點），vendor、scenario、depends（數產署加密資產清單）
+TAG_KEYS = ("owner", "priority", "vendor", "scenario", "depends")
+
+
 def _tags(tags):
-    """目標清單的 owner、priority（盤點表追蹤欄位），只收短字串。"""
-    return {k: str(v)[:100] for k, v in (tags or {}).items() if k in ("owner", "priority") and v}
+    """目標清單的追蹤欄位，只收短字串。"""
+    return {k: str(v)[:100] for k, v in (tags or {}).items() if k in TAG_KEYS and v}
 
 
-def tls_one(host, port=443, sni=None, label=None, include_unverified=False, timeout=12, profile=None, tags=None):
+def tls_one(host, port=443, sni=None, label=None, include_unverified=False, timeout=12, profile=None, tags=None, starttls=None):
     sni = sni if sni is not None else (None if _is_ip(host) else host)
-    r = probe_tls.probe(host, port, sni, label, timeout=timeout, profile=profile)
-    fp = fingerprint.http(host, port, sni, r.get("cert"))
+    if starttls and not label:
+        label = f"{starttls}://{host}:{port}"
+    r = probe_tls.probe(host, port, sni, label, timeout=timeout, profile=profile, starttls=starttls)
+    fp = fingerprint.service(host, port, sni, r.get("cert"), starttls)
     v = verdict.tls(r, fp)
     rec = remedies.recommend_tls(v, fp, include_unverified)
     return i18n.annotate({"type": "tls", **r, **_tags(tags), "fingerprint": fp, "verdict": v, **rec})

@@ -1,0 +1,33 @@
+name: pqc-doctor
+description: Check TLS, STARTTLS and SSH endpoints for post-quantum (ML-KEM) key exchange and fail the job on chosen conditions
+author: cyberqtw
+branding:
+  icon: shield
+  color: blue
+inputs:
+  args:
+    description: >-
+      pqc-doctor arguments, for example "scan example.com smtp://mx.example.com --fail-on no-mlkem --html report.html".
+      Split on whitespace (no quoting). Relative output paths land in output-dir; the repository is mounted read-only at /work,
+      so a target list in the repository is "-f /work/targets.txt".
+    required: true
+  output-dir:
+    description: Directory in the workspace for report files (created if missing)
+    default: pqc-doctor-out
+  image:
+    description: Container image to run
+    default: ghcr.io/cyberqtw/pqc-doctor:0.5.1
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        PQC_ARGS: ${{ inputs.args }}
+        PQC_OUT: ${{ inputs.output-dir }}
+        PQC_IMAGE: ${{ inputs.image }}
+      run: |
+        set -euo pipefail
+        out="$GITHUB_WORKSPACE/$PQC_OUT"
+        mkdir -p "$out" && chmod 777 "$out"   # the image runs as uid 1000, the runner as another uid
+        read -r -a argv <<< "$PQC_ARGS"        # whitespace split only: no globbing, no command substitution
+        docker run --rm -e LANG="${LANG:-C.UTF-8}" -v "$GITHUB_WORKSPACE:/work:ro" -v "$out:/out" -w /out "$PQC_IMAGE" "${argv[@]}"

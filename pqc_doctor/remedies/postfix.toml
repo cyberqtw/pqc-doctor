@@ -1,0 +1,46 @@
+id = "postfix"
+name = "Postfix（SMTP STARTTLS）"
+detect = ["postfix"]
+protocol = "tls"
+verified = true
+verified_on = "2026-12-04 lab：Alpine 3.24 Postfix 3.11.8（OpenSSL 3.5.10）預設、寫死、套用片段三案；Ubuntu 24.04 Postfix（OpenSSL 3.0.13）預設與套用片段都只協商 X25519"
+summary = "Postfix 的 TLS 群組由 tls_eecdh_auto_curves 決定。連結 OpenSSL 3.5 的新版 Postfix 預設值是 `?X25519MLKEM768:DEFAULT`，不改設定就支援 ML-KEM；舊的加固範本常把它寫成只有傳統曲線。"
+requires = "Postfix 3.10 以上（接受 KEM 群組名稱）並連結 OpenSSL 3.5 以上；用 `postconf mail_version` 與 `postconf -d tls_eecdh_auto_curves` 確認"
+steps = [
+  "執行 `postconf -n tls_eecdh_auto_curves`。有輸出表示 main.cf 寫死了清單，會蓋掉預設值。",
+  "Postfix 3.10 以上、OpenSSL 3.5 以上：刪掉 main.cf 的 tls_eecdh_auto_curves 改回預設，或把 X25519MLKEM768 加在最前面。",
+  "`postconf -d tls_eecdh_auto_curves` 沒有 X25519MLKEM768 時，表示 Postfix 或連結的 OpenSSL 太舊，要升級作業系統或套件。",
+  "`postfix check` 後 `postfix reload`，再用本工具重測（例如 `pqc-doctor scan smtp://mx.example.com`）。",
+]
+snippet = '''
+# /etc/postfix/main.cf（建議直接刪掉這一行，使用預設值）
+tls_eecdh_auto_curves = X25519MLKEM768 X25519 prime256v1 secp384r1
+'''
+pitfalls = [
+  "Postfix 會略過 OpenSSL 不認得的群組名稱。Ubuntu 24.04（OpenSSL 3.0）加上 X25519MLKEM768 後 `postfix check` 不會報錯、TLS 照常運作，但只協商 X25519；lab 實測如此。",
+  "這個參數同時影響 Postfix 對外寄信的用戶端。新版預設值的 `?` 表示用戶端不預送 ML-KEM 金鑰，等對方要求才送，避免舊郵件伺服器處理不了較大的 ClientHello；自訂清單時保留這個寫法較安全。",
+  "MX 主機前面有郵件閘道或防垃圾郵件設備時，外部寄件伺服器實際握手的是閘道，要另外檢測。",
+]
+verify = "pqc-doctor scan smtp://<host>"
+sources = ["https://www.postfix.org/postconf.5.html#tls_eecdh_auto_curves"]
+
+[en]
+name = "Postfix (SMTP STARTTLS)"
+verified_on = "2026-12-04 lab: Alpine 3.24 Postfix 3.11.8 (OpenSSL 3.5.10), three cases: default, hard-coded, snippet applied; Ubuntu 24.04 Postfix (OpenSSL 3.0.13) negotiates only X25519 both by default and with the snippet"
+summary = "Postfix takes its TLS groups from tls_eecdh_auto_curves. Recent Postfix linked against OpenSSL 3.5 defaults to `?X25519MLKEM768:DEFAULT`, so ML-KEM works without changes; older hardening templates often pin it to classical curves only."
+requires = "Postfix 3.10 or later (accepts KEM group names) linked against OpenSSL 3.5 or later; check with `postconf mail_version` and `postconf -d tls_eecdh_auto_curves`"
+steps = [
+  "Run `postconf -n tls_eecdh_auto_curves`. Any output means main.cf pins a list that overrides the default.",
+  "With Postfix 3.10 or later and OpenSSL 3.5 or later, delete tls_eecdh_auto_curves from main.cf to return to the default, or put X25519MLKEM768 first.",
+  "If `postconf -d tls_eecdh_auto_curves` does not include X25519MLKEM768, Postfix or its OpenSSL is too old; upgrade the operating system or the package.",
+  "Run `postfix check`, then `postfix reload`, and retest with this tool (for example `pqc-doctor scan smtp://mx.example.com`).",
+]
+snippet = '''
+# /etc/postfix/main.cf (better: delete this line and use the default)
+tls_eecdh_auto_curves = X25519MLKEM768 X25519 prime256v1 secp384r1
+'''
+pitfalls = [
+  "Postfix skips group names that OpenSSL does not know. On Ubuntu 24.04 (OpenSSL 3.0), adding X25519MLKEM768 gives no error from `postfix check` and TLS keeps working, but only X25519 is negotiated; this is what the lab showed.",
+  "The parameter also applies to the Postfix SMTP client that sends mail out. The `?` in the new default means the client does not send an ML-KEM key share until the server asks for it, which avoids old mail servers that cannot handle a larger ClientHello; keep that form when you write your own list.",
+  "If a mail gateway or anti-spam appliance sits in front of the MX host, outside senders actually handshake with the gateway; test it separately.",
+]

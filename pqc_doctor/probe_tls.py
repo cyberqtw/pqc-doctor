@@ -104,14 +104,16 @@ def parse_s_client(out):
 def cert_info(pem):
     if not pem:
         return None
-    p = subprocess.run([OPENSSL, "x509", "-noout", "-subject", "-issuer", "-enddate", "-text"],
+    p = subprocess.run([OPENSSL, "x509", "-noout", "-subject", "-issuer", "-startdate", "-enddate", "-fingerprint", "-sha256", "-text"],
                        input=pem, capture_output=True, encoding="utf-8", errors="replace")
     t = p.stdout
     alg = _first(r"Public Key Algorithm: (\S+)", t)
     return {
         "subject": _first(r"^subject=(.+)$", t),
         "issuer": _first(r"^issuer=(.+)$", t),
+        "not_before": _first(r"^notBefore=(.+)$", t),
         "not_after": _first(r"^notAfter=(.+)$", t),
+        "sha256": (_first(r"^(?:sha256|SHA256) Fingerprint=(\S+)$", t) or "").replace(":", "").lower() or None,
         "key_alg": {"id-ecPublicKey": "EC", "rsaEncryption": "RSA", "dsaEncryption": "DSA"}.get(alg, alg),
         "key_bits": int(_first(r"Public-Key: \((\d+) bit\)", t) or 0) or None,
         "curve": _first(r"NIST CURVE: (\S+)", t) or _first(r"ASN1 OID: (\S+)", t),
@@ -120,8 +122,12 @@ def cert_info(pem):
     }
 
 
-def handshake(host, port, sni, mode, timeout=12):
-    cmd = [OPENSSL, "s_client", "-connect", _connect_arg(host, port), "-msg", "-alpn", "h2,http/1.1"]
+def handshake(host, port, sni, mode, timeout=12, starttls=None):
+    cmd = [OPENSSL, "s_client", "-connect", _connect_arg(host, port), "-msg"]
+    if starttls:
+        cmd += ["-starttls", starttls]  # 郵件、目錄、資料庫服務不送 HTTP 的 ALPN
+    else:
+        cmd += ["-alpn", "h2,http/1.1"]
     if sni:
         cmd += ["-servername", sni]
     else:
@@ -131,17 +137,23 @@ def handshake(host, port, sni, mode, timeout=12):
     cmd += MODES[mode]
     try:
         p = subprocess.run(cmd, input="", capture_output=True, encoding="utf-8", errors="replace", timeout=timeout)
-        return parse_s_client(p.stdout + p.stderr)
+        out = p.stdout + p.stderr
+        r = parse_s_client(out)
+        if starttls and not r["ok"] and "Didn't find STARTTLS" in out:
+            r["error"] = "server did not offer STARTTLS"
+        return r
     except subprocess.TimeoutExpired:
         return {"ok": False, "error": f"timeout {timeout}s", "hrr": False}
 
 
-def probe(host, port=443, sni=None, label=None, modes=None, timeout=12, profile=None):
+def probe(host, port=443, sni=None, label=None, modes=None, timeout=12, profile=None, starttls=None):
     modes = modes or BASE_MODES + PROFILE_MODES.get(profile, [])
     res = {"label": label or f"{host}:{port}", "host": host, "port": port, "sni": sni, "profile": profile, "modes": {}}
+    if starttls:
+        res["starttls"] = starttls
     pems = []
     for mode in modes:
-        r = handshake(host, port, sni, mode, timeout)
+        r = handshake(host, port, sni, mode, timeout, starttls)
         got = r.pop("_pems", None) or []
         if got and (mode == "default" or not pems):
             pems = got

@@ -111,6 +111,15 @@ class T(unittest.TestCase):
             self.skipTest("no pyproject.toml")
         self.assertEqual(tomllib.loads(pp.read_text())["project"]["version"], __version__)
 
+    def test_action_image_matches_version(self):
+        import re
+        from pqc_doctor import __version__
+        act = pathlib.Path(__file__).resolve().parent.parent / "action.yml"
+        if not act.is_file():
+            self.skipTest("no action.yml")
+        m = re.search(r"default: ghcr\.io/cyberqtw/pqc-doctor:(\S+)", act.read_text())
+        self.assertEqual(m.group(1), __version__, "action.yml 的映像標籤要跟版本一起改")
+
     def test_remedies_load(self):
         allr = remedies.load_all()
         self.assertIn("nginx", allr)

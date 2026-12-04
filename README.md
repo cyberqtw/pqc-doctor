@@ -39,13 +39,14 @@ Suggested order: run `--inventory` over your public services and internal admin 
 
 | Feature | Description |
 |---|---|
-| `scan` | TLS handshakes in five modes: default, ML-KEM only, classical groups only, an HRR test (`X25519MLKEM768:*X25519`) and TLS 1.2 finite-field DHE. Judges key exchange, protocol floor and certificate, classifies every certificate in the chain, and maps the findings to the NSA six steps with an action (`verdict.nsa`) |
+| `scan` | TLS handshakes in five modes: default, ML-KEM only, classical groups only, an HRR test (`X25519MLKEM768:*X25519`) and TLS 1.2 finite-field DHE. Judges key exchange, protocol floor and certificate, classifies every certificate in the chain, and maps the findings to the NSA six steps with an action (`verdict.nsa`). From 0.5.1 it also checks STARTTLS services: `smtp://`, `submission://`, `imap://`, `pop3://`, `ftp://`, `ldap://`, `postgres://`, `mysql://`, `xmpp://` prefixes, or ports 25, 587, 143, 110, 21, 389, 5432, 3306 and 5222 (`--starttls` overrides); mail and FTP server software is read from the plaintext greeting |
 | `ssh` | Reads the key exchange and host key lists from the server's KEXINIT and judges mlkem768x25519 (FIPS 203), sntrup761 (not NIST) or no PQC, and whether an ML-DSA host key is offered. Never logs in |
 | `--inventory` | CSV in the NSA inventory format: negotiated group, handshake signature, leaf and upper certificate keys, TLS 1.2 DHE, SSH host keys, non-CNSA items; from 0.5.0 also `leaf_issuer`, `leaf_not_after`, `days_left`, `owner`, `priority`, `action` and `nsa_steps` (appended at the end, earlier columns unchanged) |
+| `--fail-on` | From 0.5.1, a pass/fail gate for CI and scheduled jobs: `no-mlkem`, `high`, `medium`, `non-cnsa`, `cnsa2`, `mitigate`, `unreachable`, `cert-days=N` (comma separated). If any target matches, the command exits with code 3 after writing its reports, and the JSON gets a `gate` field. A GitHub Action (`action.yml`) wraps it |
 | `--mitigation` | The same CSV with only the rows whose action is `mitigate` (RSA or DH below 2048 bits, TLS below 1.2, SSH with only ssh-rsa/ssh-dss host keys) |
 | `--profile cnsa2` | Extra CNSA 2.0 checks: whether a handshake succeeds offering only SecP384r1MLKEM1024 / MLKEM1024, TLS 1.3 AES-256, ML-DSA-87 certificate. From 0.5.0 also step 2 of the NSA six steps: whether the server still accepts only X25519/P-256, ffdhe2048, TLS 1.2 suites outside CNSA 1.0, or TLS 1.0/1.1 (11 handshakes in total) |
 | `passive` | Analyzes a pcap or TSV extracted with tshark and counts client offers and finally negotiated groups. From 0.4.1 it also lists source IPs (`per_src`: sessions, offered PQC, did not offer PQC, negotiated PQC per device; `client_no_pq_by_src`: source, JA4, SNI), so you can tell which device lacks PQC; `--no-src` leaves them out for reports shared outside. From 0.5.0 QUIC ClientHellos are counted (`by_transport`) and SSH KEXINIT negotiation is summarized in `ssh` |
-| `fix` | Queries the remediation knowledge base (nginx, Apache, HAProxy, Caddy, Go / Traefik, Node.js, Java, OpenSSH, Cloudflare, FortiOS, operating systems with OpenSSL 3.0; CNSA 2.0 settings for each server; settings that remove weaker options for national security systems (nginx, Apache, HAProxy); OpenSSH ML-DSA host keys; IIS tested on a Windows Server 2025 VM) |
+| `fix` | Queries the remediation knowledge base (nginx, Apache, HAProxy, Caddy, Go / Traefik, Node.js, Java, OpenSSH, Postfix, Dovecot, Cloudflare, FortiOS, operating systems with OpenSSL 3.0; CNSA 2.0 settings for each server; settings that remove weaker options for national security systems (nginx, Apache, HAProxy); OpenSSH ML-DSA host keys; IIS tested on a Windows Server 2025 VM) |
 | `serve` | Web service with SSRF protection (address checks, connecting to the resolved IP, port allowlist, rate limits); `--public` is the public mode, see "Public mode" below |
 | `mcp` | stdio MCP server for agents such as Claude Code (`claude mcp add pqc-doctor -- docker run --rm -i ghcr.io/cyberqtw/pqc-doctor:latest mcp`); the manual is in `skill/pqc-doctor/SKILL.md`, setup for other clients is on the [MCP page](https://cyberqtw.github.io/pqc-doctor/en/mcp.html) |
 
@@ -66,6 +67,8 @@ docker run --rm pqc-doctor:dev ssh git.example.com
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/inventory.csv   # NSA inventory
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --mitigation /out/mitigation.csv # only rows to assess for a mitigation plan
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # also check CNSA 2.0
+docker run --rm pqc-doctor:dev scan smtp://mx.example.com imap://mail.example.com mail.example.com:993   # STARTTLS and mail ports
+docker run --rm pqc-doctor:dev scan -f /out/targets.txt --fail-on no-mlkem,cert-days=30   # exit code 3 if any target matches
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm pqc-doctor:dev --lang zh scan example.com                    # Traditional Chinese output
 docker run --rm -v $PWD/cap:/cap pqc-doctor:dev passive --pcap /cap/traffic.pcapng
@@ -80,6 +83,30 @@ claude --mcp-config lab/mcp.json     # or mount it temporarily (no settings writ
 ```
 
 Target list format: one `label host port [sni]` or `host[:port]` per line; `#` starts a comment. Lines may end with `owner=NAME priority=N` (no spaces in the values); both go into the results and the inventory columns of the same name.
+
+### Gate and GitHub Action
+
+`--fail-on` turns a scan into a check for CI or cron: exit code 0 means every target passed, 3 means at least one matched a condition (1 is a runtime error, 2 a usage error). The reports are still written, and the summary goes to standard error.
+
+```yaml
+# .github/workflows/pqc.yml
+on:
+  schedule: [{cron: "0 1 * * 1"}]
+  workflow_dispatch:
+jobs:
+  pqc:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: cyberqtw/pqc-doctor@v0.5.1
+        with:
+          args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: pqc-doctor, path: pqc-doctor-out}
+```
+
+The repository is mounted read-only at `/work`; reports go to `output-dir` (default `pqc-doctor-out`). Arguments are split on whitespace only. GitHub-hosted runners can only reach public targets; use a self-hosted runner for internal ones.
 
 ### Public mode (`serve --public`)
 

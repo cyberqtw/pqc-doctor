@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-from . import i18n, passive, probe_tls, remedies, report, scan
+from . import gate, i18n, passive, probe_tls, remedies, report, scan
 
 
 # 說明與訊息。key 對應 argparse help 或 sys.exit／stderr 訊息
@@ -21,7 +21,7 @@ MSG = {
         "mitigation": "只輸出處置分類為「評估緩解計畫」的盤點列（連傳統基準都不到的舊系統）",
         "profile": "額外檢查：cnsa2＝CNSA 2.0（ML-KEM-1024、AES-256、ML-DSA-87），並檢查弱曲線、ffdhe、非 CNSA 1.0 的 TLS 1.2 套件與 TLS 1.0／1.1",
         "unverified": "顯示尚未經 lab 驗證的修補建議", "workers": "同時掃描數", "file": "目標清單檔",
-        "scan": "TLS 主動握手（預設五種模式，--profile cnsa2 再加六種）", "targets": "host、host:port 或 https://host:port",
+        "scan": "TLS 主動握手（預設五種模式，--profile cnsa2 再加六種）", "targets": "host、host:port、https://host:port，或 smtp://、imap:// 等服務前綴（STARTTLS）",
         "sni": "指定 SNI（掃 IP 或原站時使用）", "timeout": "每次握手逾時秒數",
         "ssh": "SSH 金鑰交換探測（不登入）", "ssh_targets": "host 或 host:port（預設 22）",
         "passive": "分析 pcap 或 tshark 抽出的 TSV", "pcap": "pcap 檔", "parsed": "含 clienthello.tsv、serverhello.tsv 的目錄",
@@ -43,6 +43,8 @@ MSG = {
         "brand_name": "營運者名稱，顯示在頁首與頁尾", "brand_url": "營運者網站，頁首與頁尾連結",
         "brand_dir": "品牌素材目錄：logo.(png|jpg|webp) 顯示在頁首與當 favicon，og.png（1200×630）當社群預覽圖",
         "mcp": "以 stdio 啟動 MCP 伺服器",
+        "fail_on": "閘門條件，逗號分隔：no-mlkem、high、medium、non-cnsa、cnsa2、mitigate、unreachable、cert-days=N；任一目標符合就以結束碼 3 結束",
+        "starttls": "STARTTLS 協定：auto（預設，依 smtp://、imap:// 等前綴或埠號 25、587、143、110、21、389、5432、3306、5222 判斷）、none，或 " + "、".join(scan.STARTTLS),
         "wrote": "已寫入 {path}", "no_targets": "沒有目標", "verified": "已驗證", "unverified_tag": "未驗證",
         "not_found": "找不到 {name}，用 --list 查看", "need_software": "請指定條目，或用 --list 查看",
         "e_public_allow": "--public 不能與 --allow 同時使用：公開模式一律拒絕內部位址",
@@ -58,7 +60,7 @@ MSG = {
         "mitigation": "write only the inventory rows whose action is mitigate (legacy systems below even classical baselines)",
         "profile": "extra checks: cnsa2 = CNSA 2.0 (ML-KEM-1024, AES-256, ML-DSA-87), plus weaker curves, ffdhe, TLS 1.2 suites outside CNSA 1.0 and TLS 1.0/1.1",
         "unverified": "also show remediation advice not yet verified in the lab", "workers": "parallel scans", "file": "file with a list of targets",
-        "scan": "active TLS handshakes (five modes by default, six more with --profile cnsa2)", "targets": "host, host:port or https://host:port",
+        "scan": "active TLS handshakes (five modes by default, six more with --profile cnsa2)", "targets": "host, host:port, https://host:port, or a service prefix such as smtp:// or imap:// (STARTTLS)",
         "sni": "SNI to send (when scanning an IP address or an origin)", "timeout": "timeout per handshake, in seconds",
         "ssh": "SSH key exchange probe (no login)", "ssh_targets": "host or host:port (default 22)",
         "passive": "analyze a pcap or TSV files extracted with tshark", "pcap": "pcap file", "parsed": "directory with clienthello.tsv and serverhello.tsv",
@@ -80,6 +82,8 @@ MSG = {
         "brand_name": "operator name, shown in the header and footer", "brand_url": "operator website, linked from the header and footer",
         "brand_dir": "brand asset directory: logo.(png|jpg|webp) for the header and favicon, og.png (1200x630) for social previews",
         "mcp": "start the MCP server on stdio",
+        "fail_on": "gate conditions, comma separated: no-mlkem, high, medium, non-cnsa, cnsa2, mitigate, unreachable, cert-days=N; exits with code 3 if any target matches",
+        "starttls": "STARTTLS protocol: auto (default; decided by prefixes such as smtp:// and imap:// or by ports 25, 587, 143, 110, 21, 389, 5432, 3306, 5222), none, or one of " + ", ".join(scan.STARTTLS),
         "wrote": "wrote {path}", "no_targets": "no targets", "verified": "verified", "unverified_tag": "unverified",
         "not_found": "{name} not found; use --list to see the entries", "need_software": "name an entry, or use --list",
         "e_public_allow": "--public cannot be combined with --allow: public mode always rejects internal addresses",
@@ -100,12 +104,14 @@ def _lang_from_argv(argv):
     return i18n.from_env()
 
 
-TAG_KEYS = ("owner", "priority")
+TAG_KEYS = scan.TAG_KEYS
 
 
-def _load_targets(path, default_port):
-    """每行：label host port [sni]，或單一 host[:port]。# 開頭為註解。
-    行尾可加 owner=… priority=…（不含空白），寫進結果與盤點表，給 NSA 六步指引的排序與負責人追蹤用。"""
+def _load_targets(path, default_port, starttls=None):
+    """每行：label host port [sni]，或單一 host[:port]（TLS 也接受 smtp://host 等服務前綴）。# 開頭為註解。
+    行尾可加 owner=… priority=… vendor=… scenario=… depends=…（不含空白），寫進結果與盤點表，
+    給 NSA 六步指引的排序與負責人追蹤、數產署加密資產清單的供應商、應用場景與依賴關係用。
+    starttls 不是 None 時（TLS 掃描）依 scan.parse_endpoint 判斷每一行要不要走 STARTTLS。"""
     jobs = []
     with open(path) as f:
         lines = f.read().splitlines()
@@ -124,6 +130,11 @@ def _load_targets(path, default_port):
             continue
         if len(parts) >= 3:
             job = dict(label=parts[0], host=parts[1], port=int(parts[2]), sni=parts[3] if len(parts) > 3 else None)
+            if starttls is not None:
+                job["starttls"] = scan.resolve_starttls(job["port"], starttls)
+        elif starttls is not None:
+            h, p, st = scan.parse_endpoint(parts[0], default_port, starttls)
+            job = dict(label=None, host=h, port=p, sni=None, starttls=st)
         else:
             h, p = scan.parse_target(parts[0], default_port)
             job = dict(label=None, host=h, port=p, sni=None)
@@ -131,6 +142,31 @@ def _load_targets(path, default_port):
             job["tags"] = tags
         jobs.append(job)
     return jobs
+
+
+def _gate(args):
+    """解析 --fail-on；cnsa2 條件需要 --profile cnsa2。"""
+    spec = getattr(args, "fail_on", None)
+    if not spec:
+        return None
+    m = gate.MSG[args.lang]
+    try:
+        conds = gate.parse(spec, gate.SCAN_CONDITIONS)
+    except ValueError as e:
+        sys.exit(m["bad"].format(item=e, allowed=", ".join(gate.SCAN_CONDITIONS)))
+    if any(n == "cnsa2" for n, _ in conds) and getattr(args, "profile", None) != "cnsa2":
+        sys.exit(m["need_profile"])
+    return conds
+
+
+def _finish(env, args, conds):
+    """輸出報告；有閘門條件時把結果寫進 env["gate"]，未通過以結束碼 3 結束。"""
+    g = gate.check(env, conds) if conds else None
+    _emit(env, args)
+    if g:
+        print(gate.summary(g, args.lang), file=sys.stderr)
+        if g["failed"]:
+            sys.exit(gate.EXIT_FAIL)
 
 
 def _emit(env, args):
@@ -155,17 +191,18 @@ def _emit(env, args):
 
 def cmd_scan(args):
     probe_tls.require_openssl(args.lang)
+    conds = _gate(args)
     jobs = []
     for t in args.targets:
-        h, p = scan.parse_target(t, 443)
-        jobs.append(dict(label=None, host=h, port=p, sni=args.sni))
+        h, p, st = scan.parse_endpoint(t, 443, args.starttls)
+        jobs.append(dict(label=None, host=h, port=p, sni=args.sni, starttls=st))
     if args.file:
-        jobs += _load_targets(args.file, 443)
+        jobs += _load_targets(args.file, 443, args.starttls)
     if not jobs:
         sys.exit(MSG[args.lang]["no_targets"])
     env = scan.envelope(scan.run([(scan.tls_one, dict(**j, include_unverified=args.include_unverified, timeout=args.timeout,
                                                       profile=args.profile)) for j in jobs], args.workers))
-    _emit(env, args)
+    _finish(env, args, conds)
 
 
 def cmd_ssh(args):
@@ -175,9 +212,10 @@ def cmd_ssh(args):
         jobs.append(dict(label=None, host=h, port=p))
     if args.file:
         jobs += [{k: j[k] for k in ("label", "host", "port", "tags") if k in j} for j in _load_targets(args.file, 22)]
+    conds = _gate(args)
     env = scan.envelope(scan.run([(scan.ssh_one, dict(**j, include_unverified=args.include_unverified, profile=args.profile))
                                   for j in jobs], args.workers))
-    _emit(env, args)
+    _finish(env, args, conds)
 
 
 def cmd_passive(args):
@@ -257,9 +295,11 @@ def main(argv=None):
         p.add_argument("--include-unverified", action="store_true", help=m["unverified"])
         p.add_argument("--workers", type=int, default=6, help=m["workers"])
         p.add_argument("-f", "--file", help=m["file"])
+        p.add_argument("--fail-on", metavar="CONDITIONS", help=m["fail_on"])
 
     p = add("scan", "scan")
     p.add_argument("targets", nargs="*", help=m["targets"])
+    p.add_argument("--starttls", default="auto", choices=("auto", "none") + scan.STARTTLS, help=m["starttls"])
     p.add_argument("--sni", help=m["sni"])
     p.add_argument("--timeout", type=int, default=12, help=m["timeout"])
     outputs(p); p.set_defaults(fn=cmd_scan)
@@ -309,7 +349,7 @@ def main(argv=None):
     args = ap.parse_args(argv)
     try:
         args.fn(args)
-    except RuntimeError as e:
+    except (RuntimeError, ValueError) as e:
         sys.exit(str(e))
 
 

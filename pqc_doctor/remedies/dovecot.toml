@@ -1,0 +1,44 @@
+id = "dovecot"
+name = "Dovecot（IMAP／POP3）"
+detect = ["dovecot"]
+protocol = "tls"
+verified = true
+verified_on = "2026-12-04 lab：Alpine 3.24 Dovecot 2.4.5（OpenSSL 3.5.10）預設、寫死、套用片段三案；Ubuntu 24.04 Dovecot 2.3（OpenSSL 3.0.13）預設只協商 X25519"
+summary = "Dovecot 的 TLS 群組由 ssl_curve_list 決定，預設空白，沿用 OpenSSL 的預設清單。連結 OpenSSL 3.5 時不改設定就支援 ML-KEM。"
+requires = "Dovecot 連結 OpenSSL 3.5 以上"
+steps = [
+  "執行 `doveconf ssl_curve_list`。有值表示設定寫死了清單。",
+  "OpenSSL 3.5 以上：清空 ssl_curve_list 改回預設，或把 X25519MLKEM768 加在最前面。",
+  "OpenSSL 3.0 到 3.4 的系統（例如 Ubuntu 24.04）不支援 ML-KEM，要升級作業系統或套件。",
+  "`doveconf -n` 檢查設定後 `doveadm reload`，再用本工具重測（例如 `pqc-doctor scan imap://mail.example.com` 或 `mail.example.com:993`）。",
+]
+snippet = '''
+# /etc/dovecot/conf.d/10-ssl.conf（建議直接刪掉這一行，使用預設值）
+ssl_curve_list = X25519MLKEM768:X25519:prime256v1:secp384r1
+'''
+pitfalls = [
+  "Dovecot 2.4 的設定名稱大幅更動（例如 ssl_cert 改為 ssl_server_cert_file），ssl_curve_list 名稱不變；升級到 2.4 時其他設定要依官方文件改寫。",
+  "IMAP 143 與 993（直接 TLS）共用同一組 TLS 設定，兩個埠都可以用本工具檢測。",
+]
+verify = "pqc-doctor scan imap://<host>"
+sources = ["https://doc.dovecot.org/main/core/summaries/settings.html"]
+
+[en]
+name = "Dovecot (IMAP/POP3)"
+verified_on = "2026-12-04 lab: Alpine 3.24 Dovecot 2.4.5 (OpenSSL 3.5.10), three cases: default, hard-coded, snippet applied; Ubuntu 24.04 Dovecot 2.3 (OpenSSL 3.0.13) negotiates only X25519 by default"
+summary = "Dovecot takes its TLS groups from ssl_curve_list, which is empty by default and follows the OpenSSL default list. Linked against OpenSSL 3.5, it supports ML-KEM without changes."
+requires = "Dovecot linked against OpenSSL 3.5 or later"
+steps = [
+  "Run `doveconf ssl_curve_list`. A value means the configuration pins a list.",
+  "With OpenSSL 3.5 or later, clear ssl_curve_list to return to the default, or put X25519MLKEM768 first.",
+  "Systems with OpenSSL 3.0 to 3.4 (for example Ubuntu 24.04) do not support ML-KEM; upgrade the operating system or the package.",
+  "Check the configuration with `doveconf -n`, run `doveadm reload`, and retest with this tool (for example `pqc-doctor scan imap://mail.example.com` or `mail.example.com:993`).",
+]
+snippet = '''
+# /etc/dovecot/conf.d/10-ssl.conf (better: delete this line and use the default)
+ssl_curve_list = X25519MLKEM768:X25519:prime256v1:secp384r1
+'''
+pitfalls = [
+  "Dovecot 2.4 renamed many settings (for example ssl_cert became ssl_server_cert_file); ssl_curve_list keeps its name. Rewrite the other settings from the official documentation when moving to 2.4.",
+  "IMAP on 143 and 993 (direct TLS) share the same TLS settings; this tool can check both ports.",
+]

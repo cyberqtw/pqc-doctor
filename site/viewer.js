@@ -13,7 +13,13 @@
     inconclusive: "無法判斷（只提供 X25519 與 ML-KEM 時握手失敗）", "n/a": "不適用（TLS 1.2）",
     accepts_classical_share: "直接接受 X25519，不回 HRR" };
   var COLS = [["type", "類型"], ["target", "目標"], ["status", "金鑰交換"], ["detail", "預設協商"],
-    ["hrr", "HRR 行為"], ["cert", "憑證／主機金鑰"], ["non_cnsa", "非 CNSA 項目"], ["software", "軟體（推測）"]];
+    ["hrr", "HRR 行為"], ["cert", "憑證／主機金鑰"], ["non_cnsa", "非 CNSA 項目"], ["software", "軟體（推測）"],
+    ["action", "處置（NSA 步驟）"]];
+  // NSA 六步（與 pqc_doctor/nsa.py、report.NSA_SECTION 相同；英文版由 strings-en.js 覆蓋）
+  var ACTION = {"mitigate": "評估緩解計畫", "upgrade": "更新軟體", "enable": "調整設定", "reissue": "更換憑證或金鑰", "ok": "無需處置"};
+  var STEP = {"1": "盤點與排序", "2": "TLS 升級", "3": "信任鏈現代化", "4": "憑證與程式碼簽章", "5": "軟體與韌體", "6": "隔離與監控"};
+  var ASK = {"1": "找出使用待更新演算法的系統與相依項目，任務關鍵與非 CNSA 的項目優先；連 CNSA 1.0 都做不到的列入緩解計畫。", "2": "升級到 TLS 1.3 並啟用後量子設定，移除較弱的橢圓曲線與已淘汰的 DH 選項；TLS 1.2 只在使用 CNSA 1.0 演算法時可接受。", "3": "自管的根憑證與 CA 先以 RSA 3072 或 P-384 為過渡基準，委外的向供應商確認更新時程。", "4": "檢視所有 X.509 憑證、CA 與憑證資料，重新簽發依賴淘汰演算法的項目，並追蹤到期日與負責人。", "5": "多數後量子功能已隨例行更新提供，只需要啟用；網際網路面與大量部署的產品優先，沒有更新就向廠商詢問。", "6": "暫時無法更新的系統先隔離並列入緩解計畫，以 CNSA 1.0 過渡，並監控網路中仍在使用的舊密碼。"};
+  var NSA = {"title": "依 NSA 六步整理", "cols": ["步驟", "NSA 要求", "涉及目標"], "note": "依 NSA〈Immediate Actions to Push Toward Post-Quantum〉的六個步驟整理高、中等級的項目。IPsec、Wi-Fi 與程式碼簽章不在掃描範圍；第 6 步的網路監控請用 passive 分析側錄。處置分類只依掃描看到的現象推斷，是否無法更新要由管理者確認。"};
   var NOTE = "主動握手只代表掃描當下、從掃描位置看到的結果。CDN、負載平衡器之後的原站需要另外掃描。QUIC（HTTP/3）不在範圍內。";
   var T = { title: "PQC 檢測報告", sep: "｜", unverified: "（未經 lab 驗證）", requires: "前提：", note: "注意：", verify: "驗證：",
     withheld: "另有未經 lab 驗證的建議：", csvEmpty: "CSV 是空的", inventory: "NSA 盤點表", rows: " 筆",
@@ -22,6 +28,7 @@
   var EN = document.documentElement.lang === "en" && window.PQC_EN;
   if (EN) {
     LEVEL = EN.LEVEL; CNSA_LABEL = EN.CLASS; SSH_KEX = EN.SSH_KEX; HRR = EN.HRR; COLS = EN.COLS; NOTE = EN.SCOPE;
+    ACTION = EN.ACTION; STEP = EN.STEP; ASK = EN.ASK; NSA = EN.NSA;
     T = { title: "PQC scan report", sep: " | ", unverified: " (not verified in the lab)", requires: "Requires: ", note: "Note: ",
       verify: "Verify: ", withheld: "Further recommendations not yet verified in the lab: ", csvEmpty: "The CSV is empty",
       inventory: "NSA inventory", rows: " rows", notReport: "Not a pqc-doctor JSON report (schema or results missing)",
@@ -39,6 +46,14 @@
   function arr(x) { return Array.isArray(x) ? x : []; }
   function str(x, d) { return x === undefined || x === null || x === "" ? (d === undefined ? "-" : d) : String(x); }
 
+  function action(v) {
+    var n = obj(obj(v).nsa);
+    if (!n.action) return "-";
+    var label = ACTION[n.action] || String(n.action), steps = arr(n.steps);
+    if (!steps.length) return label;
+    return EN ? label + " (" + steps.join(", ") + ")" : label + "（" + steps.join("、") + "）";
+  }
+
   function row(r) {
     var v = obj(r.verdict), inv = obj(v.inventory);
     var nc = arr(EN && Array.isArray(inv.non_cnsa_en) ? inv.non_cnsa_en : inv.non_cnsa).join(T.ncSep) || "-";
@@ -49,14 +64,14 @@
       return { type: "TLS", target: r.label, status: (EN && EN.KEX[v.kex]) || v.kex_label || v.kex,
         detail: str(d.protocol) + " / " + str(d.group), hrr: HRR[v.hrr] || str(v.hrr),
         cert: leaf.desc ? leaf.desc + paren[0] + (CNSA_LABEL[leaf["class"]] || leaf["class"]) + paren[1] : "-",
-        software: obj(r.fingerprint).primary || "?", non_cnsa: nc, cnsa2: c2 };
+        software: obj(r.fingerprint).primary || "?", non_cnsa: nc, cnsa2: c2, action: action(v) };
     }
     if (r.type === "ssh") {
       return { type: "SSH", target: r.label, status: SSH_KEX[v.kex] || v.kex, detail: str(r.negotiated_kex),
         hrr: "-", cert: arr(r.server_hostkeys).join(", ") || str(r.host_key_alg), software: str(r.banner, "?"),
-        non_cnsa: nc, cnsa2: c2 };
+        non_cnsa: nc, cnsa2: c2, action: action(v) };
     }
-    return { type: "ERR", target: r.label, status: r.error, detail: "", hrr: "", cert: "", software: "", non_cnsa: "", cnsa2: "" };
+    return { type: "ERR", target: r.label, status: r.error, detail: "", hrr: "", cert: "", software: "", non_cnsa: "", cnsa2: "", action: "" };
   }
 
   function kexClass(r) {
@@ -113,6 +128,7 @@
     out.appendChild(table(cols.map(function (c) { return c[1]; }), rows, function (i, j) {
       return cols[j][0] === "status" ? kexClass(results[i]) : "";
     }));
+    nsaSection(results, out);
     results.forEach(function (r) {
       var v = obj(r.verdict), fs = arr(v.findings), recs = arr(r.recommendations);
       if (!fs.length && !recs.length) return;
@@ -130,6 +146,20 @@
       out.appendChild(card);
     });
     out.appendChild(el("p", NOTE, "mut"));
+  }
+
+  // 依 NSA 六步整理：只列有目標的步驟（0.5.0 起的報告才有 verdict.nsa）
+  function nsaSection(results, out) {
+    var rows = [];
+    [1, 2, 3, 4, 5, 6].forEach(function (n) {
+      var targets = results.filter(function (r) { return arr(obj(obj(obj(r).verdict).nsa).steps).indexOf(n) >= 0; })
+        .map(function (r) { return str(r.label); });
+      if (targets.length) rows.push([n + " " + STEP[n], ASK[n], targets.join(EN ? ", " : "、")]);
+    });
+    if (!rows.length) return;
+    out.appendChild(el("h2", NSA.title));
+    out.appendChild(table(NSA.cols, rows));
+    out.appendChild(el("p", NSA.note, "mut"));
   }
 
   // RFC 4180 CSV：支援引號、引號內逗號與換行、"" 跳脫

@@ -21,6 +21,11 @@ INSTRUCTIONS = (
     "verdict.inventory holds the inventory fields asked for by the NSA December 2026 advisory; non_cnsa only means approved by neither CNSA 1.0 nor CNSA 2.0, "
     "never call it broken. There is no public evidence that P-256, X25519 or Ed25519 are broken; that is only some experts' speculation. "
     "The security of the hybrid group X25519MLKEM768 rests on ML-KEM and it remains the recommended key exchange; CNSA 2.0 additionally requires ML-KEM-1024, checked only with profile=cnsa2. "
+    "verdict.nsa maps each result to the NSA six-step guidance (1 inventory, 2 TLS, 3 roots of trust, 4 certificates, 5 software, 6 contain and monitor) "
+    "and gives an action: mitigate (below even classical baselines; if the system cannot be updated, plan isolation and monitoring), upgrade (software lacks post-quantum key exchange), "
+    "enable (settings only), reissue (certificate or host key), ok. The action is inferred from what the scan sees; the administrator decides whether a system really cannot be updated. "
+    "With profile=cnsa2, cnsa2.weak_accepted lists weaker options the server still accepts (X25519/P-256 alone, ffdhe, TLS 1.2 suites outside CNSA 1.0, TLS 1.0/1.1); "
+    "removing X25519 and P-256 is only for national security systems, never advise it for ordinary public websites. "
     "Every tool takes an optional lang (en or zh, Traditional Chinese) for the text it returns; answer in the user's language either way."
 )
 PROFILE_PROP = {"type": "string", "enum": ["cnsa2"], "description": "extra check profile: cnsa2 = CNSA 2.0 (for national security systems and their supply chain)"}
@@ -29,7 +34,8 @@ LANG_PROP = {"type": "string", "enum": ["en", "zh"], "description": "language of
 TOOLS = [
     {"name": "scan_tls",
      "description": "Anonymous TLS handshakes (default, ML-KEM only, classical only, HRR test, TLS 1.2 DHE) that judge key exchange, protocol floor and certificate separately, "
-                    "produce the NSA inventory fields, and attach lab-verified remediation advice for the detected server software." + AUTH_NOTE,
+                    "produce the NSA inventory fields and an NSA six-step action, and attach lab-verified remediation advice for the detected server software. "
+                    "profile=cnsa2 adds six handshakes, including checks for weaker curves, ffdhe, TLS 1.2 suites outside CNSA 1.0 and TLS 1.0/1.1." + AUTH_NOTE,
      "inputSchema": {"type": "object", "properties": {
          "targets": {"type": "array", "items": {"type": "string"}, "description": "host, host:port or https://host:port"},
          "sni": {"type": "string", "description": "SNI to send when scanning an IP address or an origin behind a CDN"},
@@ -50,7 +56,8 @@ TOOLS = [
      "description": "Lists the remediation knowledge base entries and their verification status.",
      "inputSchema": {"type": "object", "properties": {"lang": LANG_PROP}}},
     {"name": "analyze_pcap",
-     "description": "Analyzes a pcap readable on the server (or a directory of TSV files already extracted with tshark) and counts the groups offered by clients and finally negotiated. "
+     "description": "Analyzes a pcap readable on the server (or a directory of TSV files already extracted with tshark) and counts the groups offered by clients and finally negotiated, "
+                    "for TLS over TCP and QUIC (by_transport), plus SSH KEXINIT negotiation in the ssh field (this is the monitoring part of NSA step 6). "
                     "Passive results can only say observed or not observed; they cannot see QUIC or services outside the capture window. "
                     "per_src and client_no_pq_by_src list source IPs so you can tell which device lacks PQC; set include_src to false to leave them out.",
      "inputSchema": {"type": "object", "properties": {

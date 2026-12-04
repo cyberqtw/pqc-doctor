@@ -1,0 +1,43 @@
+<h1>指引對照</h1>
+<p>這一頁說明 pqc-doctor 的掃描、盤點表與報告，可以替三份後量子遷移指引的哪些項目提供佐證資料，以及哪些不在範圍內。對照只代表工具能提供的資料，不代表使用後即符合指引；正式要求以各機關公布的原文為準。</p>
+<div class="toc"><b>目錄</b><ol><li><a href="#nsa">NSA 六步指引</a></li><li><a href="#adi">數位產業署《後量子密碼遷移指引》</a></li>
+<li><a href="#fsc">金管會《金融業後量子密碼遷移參考指引》</a></li><li><a href="#gaps">共同的範圍限制</a></li></ol></div>
+
+<h2 id="nsa">NSA 六步指引</h2>
+<p>NSA 2026-12 發布〈Immediate Actions to Push Toward Post-Quantum〉，列出依序執行的六個步驟。pqc-doctor 0.5.0 起每個掃描結果帶 <code>verdict.nsa</code>（對應步驟與處置分類），報告多一段「依 NSA 六步整理」，表格多一欄「處置（NSA 步驟）」。</p>
+{nsa_table}
+<p>處置分類：<b>評估緩解計畫</b>（RSA 或 DH 低於 2048 位元、TLS 1.2 以下、SSH 只有 SHA-1／DSA 主機金鑰，多半是無法更新的舊系統）、<b>更新軟體</b>（沒有後量子金鑰交換）、
+<b>調整設定</b>、<b>更換憑證或金鑰</b>、<b>無需處置</b>。分類只依掃描看得到的現象推斷，是否真的無法更新要由管理者確認。
+<code>--mitigation</code> 只輸出評估緩解計畫的列。</p>
+<p class="mut">參考：<a href="https://arstechnica.com/gadgets/2026/12/the-nsas-six-steps-to-prepare-for-post-quantum-cryptography/" rel="noopener noreferrer">Ars Technica：The NSA's six steps to prepare for post-quantum cryptography</a>（2026-12-03）</p>
+
+<h2 id="adi">數位產業署《後量子密碼遷移指引》</h2>
+<p>數位發展部數位產業署支持、後量子資安產業聯盟與資策會發行（版本 1.00，中華民國 114 年 4 月 16 日）。指引提出四步驟的遷移路線圖，並以表 17 列出遷移檢核項目。</p>
+<div class="tw"><table><tr><th>指引項目</th><th>pqc-doctor 能提供</th><th>不在範圍</th></tr>
+<tr><td>1. 建立量子準備計畫（評估遷移範圍、加密敏捷性、規劃測試與驗證）</td><td>現況數據：哪些服務已協商 ML-KEM、哪些只到 TLS 1.2、憑證剩幾天到期。測試與驗證：修補後用同一指令重測；lab 矩陣列出各軟體預設行為與切換陷阱。</td><td>專案團隊、預算與時程由組織擬定。</td></tr>
+<tr><td>2. 盤點加密資產清單（以自動化工具掃描、分析 TLS／SSH／IPsec、建立清單、評估風險與遷移順序）</td><td><code>scan</code>、<code>ssh</code> 主動掃描與 <code>passive</code> 側錄分析；<code>--inventory</code> 輸出清單，含演算法分類、憑證到期日、<code>owner</code>、<code>priority</code> 與處置分類，可依此排序。</td><td>IPsec、應用程式內部的加密函式庫、HSM 與資料庫加密。指引用語是「加密資產清單」，盤點表只涵蓋網路服務這一層。</td></tr>
+<tr><td>3. 與技術供應商討論量子準備計畫</td><td>報告列出推測的伺服器軟體與「更新軟體」項目，可以當作詢問供應商的清單；修補條目寫明各版本的實測行為。</td><td>供應商的回覆與承諾。</td></tr>
+<tr><td>4. 確認供應鏈的量子準備程度</td><td>取得授權後掃描供應商提供的對外服務，結果可作為評估供應商的客觀數據。</td><td>供應商內部系統。</td></tr>
+<tr><td>表 17：互操作性測試、持續監控、供應商合規性</td><td>修補後重測與 <code>--profile cnsa2</code> 的弱選項檢查；把 <code>passive</code> 排入定期側錄，追蹤哪些設備仍未宣告後量子群組。</td><td>效能評估、文件更新、員工培訓、備份與復原。</td></tr>
+</table></div>
+<p class="mut">參考：<a href="https://www-api.moda.gov.tw/File/Get/adi/zh-tw/3m7h6KvGXJUUWmU" rel="noopener noreferrer">後量子密碼遷移指引（PDF，數位發展部數位產業署網站）</a></p>
+
+<h2 id="fsc">金管會《金融業後量子密碼遷移參考指引》</h2>
+<p>金融監督管理委員會 2026-06-18 發布，就治理機制、密碼技術盤點、加密敏捷性、生態系協作、風險排序、供應鏈管理與測試切換等面向提出建議，中長期以 2035 年前完成遷移為目標。以下面向整理自發布新聞，細節以指引原文為準。</p>
+<div class="tw"><table><tr><th>面向</th><th>pqc-doctor 能提供</th><th>不在範圍</th></tr>
+<tr><td>治理機制與跨部門協作</td><td>盤點表的 <code>owner</code> 欄位指定負責單位，讓各部門認領自己的服務。</td><td>董事會層級的風險治理、工作小組運作。</td></tr>
+<tr><td>密碼技術盤點（CBOM）</td><td>網路服務層的密碼技術清單：金鑰交換群組、憑證與主機金鑰演算法、憑證鏈、簽發者與到期日。</td><td>完整的 CBOM（應用程式、金鑰管理、HSM、資料庫加密）。盤點表是 CSV，尚未輸出 CycloneDX CBOM 格式。</td></tr>
+<tr><td>加密敏捷性</td><td>憑證剩餘天數檢查能否及時輪替；報告指出群組清單被寫死（例如 <code>no_mlkem</code>）等妨礙替換的設定；修補條目示範只改群組清單即可切換。</td><td>應用程式的模組化設計與金鑰硬編碼檢查。</td></tr>
+<tr><td>生態系協作與供應鏈管理</td><td>同上「供應商」兩列：以掃描結果作為詢問與評估供應商的依據。</td><td>採購與委外合約條款。</td></tr>
+<tr><td>風險排序</td><td><code>priority</code> 欄位、處置分類與 NSA 步驟；被動分析依來源設備列出沒有宣告後量子群組的連線數。</td><td>資料敏感度與保存年限的評估。</td></tr>
+<tr><td>測試與切換</td><td>混合金鑰交換（X25519MLKEM768）是目前的建議做法；修補前後各掃一次，比對結果。lab 記錄了切換陷阱，例如 Ubuntu 24.04 的 Apache 加入 ML-KEM 群組後 configtest 通過但無法啟動。</td><td>停機、回退演練與業務測試。</td></tr>
+<tr><td>稽核與證據保存（實務配套）</td><td>JSON 報告含掃描時間、OpenSSL 與 OpenSSH 版本、每一種握手模式的原始結果，可保存修補前後兩份作為證據。</td><td>證據的保存、簽核與稽核流程。</td></tr>
+</table></div>
+<p class="mut">參考：<a href="https://www.ithome.com.tw/news/176824" rel="noopener noreferrer">iThome</a>、<a href="https://www.cna.com.tw/news/afe/202606180393.aspx" rel="noopener noreferrer">中央社</a>（2026-06-18）</p>
+
+<h2 id="gaps">共同的範圍限制</h2>
+<ul class="list">
+<li>只看得到網路上的 TLS 與 SSH 握手，看不到 IPsec、Wi-Fi、程式碼簽章、應用程式內部與儲存資料的加密。</li>
+<li>主動掃描只代表掃描當下、從掃描位置看到的結果；CDN 與負載平衡器之後的原站要另外掃描。</li>
+<li>非 CNSA 指 CNSA 1.0 與 2.0 都未核准的演算法，是需要規劃替換的分類，不代表演算法已被攻破。</li>
+</ul>

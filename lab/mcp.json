@@ -2,7 +2,7 @@
   "mcpServers": {
     "pqc-doctor": {
       "command": "docker",
-      "args": ["run", "--rm", "-i", "pqc-doctor:dev", "mcp"]
+      "args": ["run", "--rm", "-i", "ghcr.io/cyberqtw/pqc-doctor:latest", "mcp"]
     }
   }
 }

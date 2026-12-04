@@ -1,0 +1,44 @@
+id = "nginx-cnsa-strict"
+name = "nginx：移除弱曲線、ffdhe 與非 CNSA 套件（國家安全系統）"
+detect = ["nginx", "openresty"]
+protocol = "tls-cnsa-strict"
+verified = true
+verified_on = "2026-12-04 lab：nginx:alpine（nginx 1.31.10、OpenSSL 3.5.9）預設接受只給 X25519／P-256、只給 ffdhe2048、TLS 1.2 非 AES-256 套件的握手；套用片段後三者都被拒，ML-KEM-1024 與 AES-256 握手仍成功"
+summary = "NSA 六步指引第 2 步要求移除較弱的橢圓曲線與已淘汰的 DH 選項，TLS 1.2 只留 CNSA 1.0 演算法。nginx 沿用 OpenSSL 3.5 預設群組時會接受 X25519、P-256 與 ffdhe2048，要明確寫出群組與套件清單。"
+requires = "nginx 連結 OpenSSL 3.5 以上；只適用國家安全系統或明確要求 CNSA 的環境"
+steps = [
+  "ssl_ecdh_curve 只留 SecP384r1MLKEM1024 與 secp384r1，ffdhe 與 X25519、P-256 會一併移除。",
+  "TLS 1.2 套件只留 ECDHE 搭配 AES-256-GCM-SHA384，TLS 1.3 用 ssl_conf_command 只留 TLS_AES_256_GCM_SHA384。",
+  "ssl_protocols 只開 TLSv1.2 與 TLSv1.3。",
+  "`nginx -t` 後 reload，用 `pqc-doctor scan <host> --profile cnsa2` 重測，確認報告沒有弱選項項目。",
+]
+snippet = '''
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve SecP384r1MLKEM1024:secp384r1;
+ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384;
+ssl_conf_command Ciphersuites TLS_AES_256_GCM_SHA384;
+'''
+pitfalls = [
+  "lab 實測套用後，OpenSSL 3.5 預設用戶端協商到 secp384r1（沒有後量子保護），因為預設用戶端不送 SecP384r1MLKEM1024。一般公開網站不要套用，請用 nginx-cnsa2 條目並保留 X25519MLKEM768。",
+  "用戶端也要設定 ML-KEM-1024，才會實際協商到後量子群組；先盤點用戶端再切換。",
+  "憑證仍要換成 P-384 或 RSA 3072 以上（CNSA 1.0 過渡），CNSA 2.0 另外要求 ML-DSA-87。",
+]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_ecdh_curve", "https://nginx.org/en/docs/http/ngx_http_ssl_module.html#ssl_conf_command"]
+
+[en]
+name = "nginx: remove weaker curves, ffdhe and non-CNSA suites (national security systems)"
+verified_on = "2026-12-04 lab: nginx:alpine (nginx 1.31.10, OpenSSL 3.5.9) accepts handshakes that offer only X25519/P-256, only ffdhe2048, or only non-AES-256 TLS 1.2 suites by default; after applying the snippet all three are rejected while ML-KEM-1024 and AES-256 handshakes still succeed"
+summary = "Step 2 of the NSA six-step guidance asks to remove weaker elliptic curves and deprecated DH options and to keep only CNSA 1.0 algorithms for TLS 1.2. With the OpenSSL 3.5 default groups nginx accepts X25519, P-256 and ffdhe2048, so the group and cipher lists must be written out."
+requires = "nginx linked against OpenSSL 3.5 or later; only for national security systems or environments that explicitly require CNSA"
+steps = [
+  "Keep only SecP384r1MLKEM1024 and secp384r1 in ssl_ecdh_curve; this also removes ffdhe, X25519 and P-256.",
+  "Keep only ECDHE with AES-256-GCM-SHA384 for TLS 1.2, and use ssl_conf_command to keep only TLS_AES_256_GCM_SHA384 for TLS 1.3.",
+  "Enable only TLSv1.2 and TLSv1.3 in ssl_protocols.",
+  "Run `nginx -t`, reload, then retest with `pqc-doctor scan <host> --profile cnsa2` and check that the report lists no weaker options.",
+]
+pitfalls = [
+  "In the lab, after applying it, OpenSSL 3.5 default clients negotiate secp384r1 (no post-quantum protection), because default clients do not offer SecP384r1MLKEM1024. Do not apply it to ordinary public websites; use the nginx-cnsa2 entry and keep X25519MLKEM768.",
+  "Clients must also be configured for ML-KEM-1024 to actually negotiate a post-quantum group; inventory the clients before switching.",
+  "The certificate still has to move to P-384 or RSA 3072 or stronger (CNSA 1.0 transitional); CNSA 2.0 additionally requires ML-DSA-87.",
+]

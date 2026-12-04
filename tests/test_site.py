@@ -89,6 +89,21 @@ class T(unittest.TestCase):
                 self.assertTrue(f.get("msg_en"), f["code"])
             self.assertIn("non_cnsa_en", r["verdict"]["inventory"])
 
+    def test_mcp_and_guidance_pages(self):
+        for prefix in ("", "en/"):
+            mcp = (self.dest / prefix / "mcp.html").read_text()
+            self.assertIn("ghcr.io/cyberqtw/pqc-doctor:latest", mcp)
+            self.assertIn("claude mcp add pqc-doctor", mcp)
+            self.assertIn('"mcpServers": {', mcp)  # format 跳脫的大括號要還原
+            g = (self.dest / prefix / "guidance.html").read_text()
+            for anchor in ('id="nsa"', 'id="adi"', 'id="fsc"', 'id="gaps"'):
+                self.assertIn(anchor, g)
+            self.assertEqual(g.count("<tr><td>"), 6 + 5 + 7)  # NSA 六步、數產署五列、金管會七列
+            for page in ("index.html", "viewer.html"):
+                nav = (self.dest / prefix / page).read_text()
+                self.assertIn("href='guidance.html'", nav)
+                self.assertIn("href='mcp.html'", nav)
+
     def test_viewer_has_no_html_sinks(self):
         js = (ROOT / "site" / "viewer.js").read_text()
         for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "fetch(", "XMLHttpRequest"):

@@ -9,7 +9,7 @@
 
 import re
 
-from . import cnsa
+from . import cnsa, nsa
 
 KEX_LABEL = {
     "pqc_default": "預設協商 ML-KEM",
@@ -57,7 +57,7 @@ def tls(r, fp=None):
         if not r.get("sni"):
             fs.append(_f("info", "no_sni", "以 IP 掃描且沒有帶 SNI。部分伺服器（例如 Caddy、多站台的 nginx）沒有 SNI 會直接回 internal error，請把網域名稱填進 SNI 再試。"))
         return {"kex": "unreachable", "kex_label": KEX_LABEL["unreachable"], "protocol_floor": None,
-                "hrr": None, "cert": None, "findings": fs}
+                "hrr": None, "cert": None, "findings": fs, "nsa": nsa.classify(fs, unreachable=True)}
 
     base = d if d.get("ok") else c
     proto = base.get("protocol")
@@ -110,7 +110,8 @@ def tls(r, fp=None):
     leaf = None
     if cert:
         cls, desc, reason = _cert_class(cert)
-        leaf = {"desc": desc, "class": cls, "reason": reason}
+        leaf = {"desc": desc, "class": cls, "reason": reason, "issuer": _cn(cert.get("issuer")) if cert.get("issuer") else None,
+                "not_after": cert.get("not_after")}
         cdn = "這是 CDN 邊緣的憑證，金鑰類型由 CDN 決定。" if (fp or {}).get("behind_cdn") else ""
         if cls == cnsa.FLAGGED:
             non_cnsa.append(f"憑證 {desc}（{reason}）")
@@ -155,15 +156,58 @@ def tls(r, fp=None):
     v = {"kex": kex, "kex_label": KEX_LABEL[kex], "protocol_floor": floor, "hrr": hrr,
          "negotiated_default": d.get("group"), "cert": cert or None, "findings": findings}
 
+    weak = []
     if r.get("profile") == "cnsa2":
         v["cnsa2"] = _cnsa2_tls(m, cert, findings)
+        weak = _weak_options(m, findings)
+        v["cnsa2"]["weak_accepted"] = weak
+        non_cnsa += [WEAK_ZH[k].format(x) for k, x in weak]
 
     v["inventory"] = {
         "protocol": proto, "kex_negotiated": g, "pqc_groups_accepted": pqc_groups,
         "handshake_sig": d.get("peer_sig"), "leaf": leaf, "chain": chain, "tls12_dhe": dhe,
-        "non_cnsa": non_cnsa, "cnsa2": (v.get("cnsa2") or {}).get("status"),
+        "weak_accepted": weak, "non_cnsa": non_cnsa, "cnsa2": (v.get("cnsa2") or {}).get("status"),
     }
+    v["nsa"] = nsa.classify(findings, protocol_floor=floor, behind_cdn=bool(fp and fp.get("behind_cdn")))
     return v
+
+
+# 弱選項在盤點表的中文寫法（英文在 i18n.WEAK）
+WEAK_ZH = {"ec": "TLS 1.3 接受 {}（CNSA 未核准的曲線）", "ffdhe": "TLS 1.3 接受 {}（已淘汰的 Diffie-Hellman 群組）",
+           "tls12": "TLS 1.2 接受 {}（非 CNSA 1.0 加密套件）", "legacy": "接受 {}（已淘汰的協定版本）"}
+
+
+def _weak_options(m, findings):
+    """NSA 六步指引第 2 步：伺服器是否仍接受較弱的曲線、已淘汰的 DH、非 CNSA 1.0 的 TLS 1.2 套件與 TLS 1.0／1.1。
+    回傳 [[種類, 協商到的值], ...]，只在 --profile cnsa2 檢查。"""
+    out = []
+    ec = m.get("cnsa_weak_ec") or {}
+    if ec.get("ok"):
+        g = ec.get("group") or "?"
+        out.append(["ec", g])
+        findings.append(_f("medium", "cnsa_weak_ec",
+                           f"只提供 X25519 與 P-256 時仍可握手（協商 {g}）。CNSA 1.0 與 2.0 都不核准 X25519 及 P-384、P-521 以外的曲線，"
+                           "NSA 六步指引要求國家安全系統移除較弱的曲線。一般公開網站為了相容尚未支援 ML-KEM 的用戶端，可以保留。", group=g))
+    ff = m.get("cnsa_ffdhe") or {}
+    if ff.get("ok"):
+        g = ff.get("group") or "ffdhe2048"
+        out.append(["ffdhe", g])
+        findings.append(_f("medium", "cnsa_ffdhe",
+                           f"TLS 1.3 仍接受有限體 DH 群組 {g}，屬已淘汰的 Diffie-Hellman 選項。lab 中沿用 OpenSSL 3.5 預設群組的 nginx 就會接受；"
+                           "明確設定群組清單即可移除。", group=g))
+    t12 = m.get("cnsa_tls12") or {}
+    if t12.get("ok"):
+        c = t12.get("cipher") or "?"
+        out.append(["tls12", c])
+        findings.append(_f("medium", "cnsa_tls12",
+                           f"TLS 1.2 仍接受非 CNSA 1.0 的加密套件（協商 {c}）。NSA 六步指引只在使用 CNSA 1.0 演算法"
+                           "（ECDHE P-384 或 DHE 3072 以上，搭配 AES-256-GCM-SHA384）時接受 TLS 1.2 作為退路。", cipher=c))
+    lp = m.get("legacy_proto") or {}
+    if lp.get("ok"):
+        pr = lp.get("protocol") or "TLS 1.0/1.1"
+        out.append(["legacy", pr])
+        findings.append(_f("high", "legacy_proto", f"伺服器仍接受 {pr}。TLS 1.0 與 1.1 早已淘汰，請只開 TLS 1.2 與 1.3。", proto=pr))
+    return out
 
 
 def _cnsa2_tls(m, cert, findings):
@@ -192,7 +236,8 @@ def _cnsa2_tls(m, cert, findings):
 
 def ssh(r, fp=None, profile=None):
     if not r.get("ok"):
-        return {"kex": "unreachable", "findings": [_f("info", "unreachable", f"無法取得 KEXINIT：{r.get('error')}", err=str(r.get("error")), proto="ssh")]}
+        fs = [_f("info", "unreachable", f"無法取得 KEXINIT：{r.get('error')}", err=str(r.get("error")), proto="ssh")]
+        return {"kex": "unreachable", "findings": fs, "nsa": nsa.classify(fs, unreachable=True)}
     findings, non_cnsa = [], []
     if r["server_mlkem"]:
         kex = "pqc_mlkem"
@@ -241,4 +286,8 @@ def ssh(r, fp=None, profile=None):
                       "pqc_kex_offered": r["server_mlkem"] + r["server_sntrup"],
                       "hostkeys": r.get("server_hostkeys") or [], "non_cnsa": non_cnsa,
                       "cnsa2": (v.get("cnsa2") or {}).get("status")}
+    # 沒有後量子金鑰交換、主機金鑰又只有 ssh-rsa（SHA-1）或 ssh-dss：OpenSSH 7.2 以前的舊系統
+    bases = {re.sub(r"-cert(-v01@openssh\.com)?$", "", a) for a in r.get("server_hostkeys") or []}
+    legacy = kex == "no_pqc" and bool(bases) and bases <= {"ssh-rsa", "ssh-dss"}
+    v["nsa"] = nsa.classify(findings, extra_codes=("ssh_legacy_only",) if legacy else ())
     return v

@@ -51,6 +51,18 @@ CADDY_CNSA2 = "{\n        curves secp384r1mlkem1024 x25519mlkem768 x25519 secp25
 # TLS 1.2 DHE：加一張 RSA 憑證與 ffdhe2048 參數，開放 DHE-RSA 套件
 NGINX_DHE = ("ssl_certificate /certs/rsa.crt; ssl_certificate_key /certs/rsa.key; ssl_dhparam /certs/dh2048.pem; "
              "ssl_ciphers DHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256;")
+# NSA 六步指引第 2 步（--profile cnsa2 的弱選項檢查）：國家安全系統只留 CNSA 群組與 AES-256 套件
+NGINX_STRICT = ("ssl_ecdh_curve SecP384r1MLKEM1024:secp384r1; "
+                "ssl_ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384; "
+                "ssl_conf_command Ciphersuites TLS_AES_256_GCM_SHA384;")
+APACHE_STRICT = ("SSLOpenSSLConfCmd Groups SecP384r1MLKEM1024:secp384r1\n    "
+                 "SSLCipherSuite ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384\n    "
+                 "SSLCipherSuite TLSv1.3 TLS_AES_256_GCM_SHA384")
+HAPROXY_STRICT = ("ssl-default-bind-options ssl-min-ver TLSv1.2\n    ssl-default-bind-curves SecP384r1MLKEM1024:P-384\n    "
+                  "ssl-default-bind-ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384\n    "
+                  "ssl-default-bind-ciphersuites TLS_AES_256_GCM_SHA384")
+# 舊協定：開 TLS 1.0 並把安全等級降到 0（偵測用）
+HAPROXY_LEGACY = "ssl-default-bind-options ssl-min-ver TLSv1.0\n    ssl-default-bind-ciphers DEFAULT:@SECLEVEL=0"
 # OpenSSH 10.6：ssh-keygen -A 會產生 ssh-mldsa44-ed25519 主機金鑰；sshd_config 明確列出 HostKey 時要自己加上
 EDGE_SSHD = "apk add -q --no-cache openssh-server openssh-keygen >/dev/null && ssh-keygen -A >/dev/null && exec /usr/sbin/sshd -D -e {opt}"
 CLASSIC_HOSTKEYS = ("-o HostKey=/etc/ssh/ssh_host_ed25519_key -o HostKey=/etc/ssh/ssh_host_ecdsa_key "
@@ -160,6 +172,17 @@ CASES = [
     # TLS 1.2 有限體 DHE 偵測
     case("dhe-nginx-alpine-default", "-", "tls-dhe", "nginx:alpine", "nginx.conf", "", "dhe_rejected", conf_path="/etc/nginx/nginx.conf"),
     case("dhe-nginx-alpine-enabled", "-", "tls-dhe", "nginx:alpine", "nginx.conf", NGINX_DHE, "dhe_accepted", conf_path="/etc/nginx/nginx.conf"),
+    # NSA 六步指引第 2 步：弱曲線、ffdhe、非 CNSA 1.0 的 TLS 1.2 套件、TLS 1.0／1.1（2026-12-04 新增）
+    *[case(f"weak-nginx-alpine-{v}", "nginx-cnsa-strict", "tls-weak", "nginx:alpine", "nginx.conf", inc, exp, conf_path="/etc/nginx/nginx.conf")
+      for v, inc, exp in (("default", "", "weak:ec,ffdhe,tls12"), ("strict", NGINX_STRICT, "weak:none+kex"))],
+    *[case(f"weak-apache-trixie-{v}", "apache-cnsa-strict", "tls-weak", "httpd:2.4", "httpd.conf", inc, exp,
+           cmd=["httpd", "-f", "/lab/httpd.conf", "-DFOREGROUND"], conf_path="/lab/httpd.conf",
+           extra={"ROOT": "/usr/local/apache2", "USER": "daemon", "UNIXD": "LoadModule unixd_module modules/mod_unixd.so"})
+      for v, inc, exp in (("default", "", "weak:ec,ffdhe,tls12"), ("strict", APACHE_STRICT, "weak:none+kex"))],
+    *[case(f"weak-haproxy-trixie-{v}", "haproxy-cnsa-strict", "tls-weak", "haproxy:lts", "haproxy.cfg", inc, exp,
+           cmd=["haproxy", "-f", "/lab/haproxy.cfg", "-db"], conf_path="/lab/haproxy.cfg")
+      for v, inc, exp in (("default", "", "weak:ec,ffdhe,tls12"), ("strict", HAPROXY_STRICT, "weak:none+kex"),
+                          ("legacy", HAPROXY_LEGACY, "weak:ec,ffdhe,legacy,tls12"))],
     # SSH 主機金鑰軸
     case("hostkey-alpine3.24-default", "openssh-mldsa-hostkey", "ssh-hostkey", "alpine:3.24", None, "", "hostkey_flagged",
          cmd=["sh", "-c", APK_SSHD.format(opt="")]),
@@ -238,7 +261,7 @@ def scan(c):
     sub = "scan" if is_tls else "ssh"
     target = f"{c['name']}:8443" if is_tls else f"{c['name']}:22"
     extra = ["--sni", "lab.test", "--timeout", "6"] if is_tls else []
-    if c["kind"] == "tls-cnsa2":
+    if c["kind"] in ("tls-cnsa2", "tls-weak"):
         extra += ["--profile", "cnsa2"]
     for _ in range(20):
         r = sh(["docker", "run", "--rm", "--network", NET, SCANNER, sub, target, *extra,
@@ -262,6 +285,10 @@ def actual(c, res, ct):
         return k
     if c["kind"] == "tls-cnsa2":
         return "cnsa2_kex_ok" if (res["verdict"].get("cnsa2") or {}).get("kex") else "cnsa2_kex_no"
+    if c["kind"] == "tls-weak":
+        cn = res["verdict"].get("cnsa2") or {}
+        kinds = sorted(k for k, _ in cn.get("weak_accepted") or [])
+        return "weak:" + (",".join(kinds) or "none") + ("+kex" if cn.get("kex") else "")
     if c["kind"] == "tls-dhe":
         return "dhe_accepted" if (res["verdict"].get("inventory") or {}).get("tls12_dhe") else "dhe_rejected"
     if c["kind"] == "ssh-hostkey":
@@ -298,6 +325,8 @@ def main():
                     row["cnsa2_group"] = res["modes"]["cnsa2_kex"].get("group") or res["modes"]["cnsa2_kex"].get("error")
                 if c["kind"] == "tls-dhe":
                     row["tls12_dhe"] = res["modes"].get("tls12_dhe", {}).get("group")
+                if c["kind"] == "tls-weak":
+                    row["weak_accepted"] = (res["verdict"].get("cnsa2") or {}).get("weak_accepted")
             if c["kind"].startswith("ssh") and res:
                 row["banner"] = res.get("banner")
                 row["server_kex_first"] = (res.get("server_kex") or [None])[0]

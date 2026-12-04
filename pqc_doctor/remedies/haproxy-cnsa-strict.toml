@@ -1,0 +1,45 @@
+id = "haproxy-cnsa-strict"
+name = "HAProxy：移除弱曲線、ffdhe、非 CNSA 套件與舊協定（國家安全系統）"
+detect = ["haproxy"]
+protocol = "tls-cnsa-strict"
+verified = true
+verified_on = "2026-12-04 lab：haproxy:lts（HAProxy 3.4.8、OpenSSL 3.5.7）預設接受只給 X25519／P-256、只給 ffdhe2048、TLS 1.2 非 AES-256 套件的握手；套用片段後三者都被拒，ML-KEM-1024 與 AES-256 握手仍成功。另以 ssl-min-ver TLSv1.0 確認 TLS 1.0／1.1 偵測"
+summary = "NSA 六步指引第 2 步要求移除較弱的橢圓曲線與已淘汰的 DH 選項，TLS 1.2 只留 CNSA 1.0 演算法。HAProxy 沿用 OpenSSL 3.5 預設群組時會接受 X25519、P-256 與 ffdhe2048，要在 global 明確寫出曲線與套件清單。"
+requires = "HAProxy 連結 OpenSSL 3.5 以上；只適用國家安全系統或明確要求 CNSA 的環境"
+steps = [
+  "global 的 ssl-default-bind-curves 只留 SecP384r1MLKEM1024 與 P-384。",
+  "ssl-default-bind-ciphers 只留 ECDHE 搭配 AES-256-GCM-SHA384，ssl-default-bind-ciphersuites 只留 TLS_AES_256_GCM_SHA384。",
+  "ssl-default-bind-options 設 ssl-min-ver TLSv1.2；bind 行若各自寫了 curves、ciphers 或 ssl-min-ver，要一起改。",
+  "`haproxy -c -f <設定檔>` 後重新載入，用 `pqc-doctor scan <host> --profile cnsa2` 重測。",
+]
+snippet = '''
+global
+    ssl-default-bind-options ssl-min-ver TLSv1.2
+    ssl-default-bind-curves SecP384r1MLKEM1024:P-384
+    ssl-default-bind-ciphers ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384
+    ssl-default-bind-ciphersuites TLS_AES_256_GCM_SHA384
+'''
+pitfalls = [
+  "lab 實測套用後，OpenSSL 3.5 預設用戶端協商到 secp384r1（沒有後量子保護）。一般公開網站不要套用，請用 haproxy-cnsa2 條目並保留 X25519MLKEM768。",
+  "用戶端也要設定 ML-KEM-1024，才會實際協商到後量子群組；先盤點用戶端再切換。",
+  "憑證仍要換成 P-384 或 RSA 3072 以上，CNSA 2.0 另外要求 ML-DSA-87。",
+]
+verify = "pqc-doctor scan <host> --profile cnsa2"
+sources = ["https://docs.haproxy.org/3.4/configuration.html#ssl-default-bind-curves", "https://docs.haproxy.org/3.4/configuration.html#ssl-default-bind-ciphersuites"]
+
+[en]
+name = "HAProxy: remove weaker curves, ffdhe, non-CNSA suites and old protocols (national security systems)"
+verified_on = "2026-12-04 lab: haproxy:lts (HAProxy 3.4.8, OpenSSL 3.5.7) accepts handshakes that offer only X25519/P-256, only ffdhe2048, or only non-AES-256 TLS 1.2 suites by default; after applying the snippet all three are rejected while ML-KEM-1024 and AES-256 handshakes still succeed. TLS 1.0/1.1 detection was confirmed with ssl-min-ver TLSv1.0"
+summary = "Step 2 of the NSA six-step guidance asks to remove weaker elliptic curves and deprecated DH options and to keep only CNSA 1.0 algorithms for TLS 1.2. With the OpenSSL 3.5 default groups HAProxy accepts X25519, P-256 and ffdhe2048, so the curve and cipher lists must be written out in global."
+requires = "HAProxy linked against OpenSSL 3.5 or later; only for national security systems or environments that explicitly require CNSA"
+steps = [
+  "Keep only SecP384r1MLKEM1024 and P-384 in ssl-default-bind-curves in global.",
+  "Keep only ECDHE with AES-256-GCM-SHA384 in ssl-default-bind-ciphers, and only TLS_AES_256_GCM_SHA384 in ssl-default-bind-ciphersuites.",
+  "Set ssl-min-ver TLSv1.2 in ssl-default-bind-options; if bind lines set their own curves, ciphers or ssl-min-ver, change them too.",
+  "Run `haproxy -c -f <config file>`, reload, then retest with `pqc-doctor scan <host> --profile cnsa2`.",
+]
+pitfalls = [
+  "In the lab, after applying it, OpenSSL 3.5 default clients negotiate secp384r1 (no post-quantum protection). Do not apply it to ordinary public websites; use the haproxy-cnsa2 entry and keep X25519MLKEM768.",
+  "Clients must also be configured for ML-KEM-1024 to actually negotiate a post-quantum group; inventory the clients before switching.",
+  "The certificate still has to move to P-384 or RSA 3072 or stronger; CNSA 2.0 additionally requires ML-DSA-87.",
+]

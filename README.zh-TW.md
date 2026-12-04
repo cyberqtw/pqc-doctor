@@ -5,9 +5,12 @@
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.4.4（CLI、報告、內部網頁、MCP 與專案網站全面提供繁體中文與英文；被動分析可依來源 IP 認出設備；IIS 修補條目已在 Windows Server 2025 實測；網頁版可直接貼上完整網址，人機驗證通過後 30 分鐘內免再驗證）。授權 Apache-2.0。
+狀態：v0.5.0（結果對應 NSA 六步指引並給出處置分類；盤點表加上憑證到期日、負責人與優先順序欄位；`--profile cnsa2` 加查弱曲線、ffdhe、非 CNSA 1.0 的 TLS 1.2 套件與 TLS 1.0／1.1；被動分析涵蓋 SSH KEXINIT 與 QUIC；CLI 與 MCP 伺服器的容器映像發布到 GHCR）。授權 Apache-2.0。
 
 - 線上檢測：https://pqc.cyberq.tw/ （不用安裝，一次檢查一個網域的 443 埠；即本專案的 `serve --public`，由 CyberQ 賽博客營運）
+- 容器映像：`ghcr.io/cyberqtw/pqc-doctor`（amd64 與 arm64，每個版本 tag 由 `.github/workflows/image.yml` 建置）
+- 給 AI 代理人的 MCP 伺服器：[設定說明](https://cyberqtw.github.io/pqc-doctor/mcp.html)
+- [指引對照](https://cyberqtw.github.io/pqc-doctor/guidance.html)：掃描與盤點表可以替 NSA 六步指引、數位產業署《後量子密碼遷移指引》與金管會《金融業後量子密碼遷移參考指引》提供哪些資料
 - 專案網站：https://cyberqtw.github.io/pqc-doctor/ （修補知識庫、本機報告檢視器、[實測與教學](https://cyberqtw.github.io/pqc-doctor/tutorial.html)；英文版在 https://cyberqtw.github.io/pqc-doctor/en/ ；不做線上掃描；由 `site/build.py` 產生，`.github/workflows/pages.yml` 部署）
 
 語言：0.4.0 起全部功能都有繁體中文與英文。CLI 與 MCP 伺服器依系統語系決定（依序看 `LC_ALL`、`LC_MESSAGES`、`LANG`），以 `zh` 開頭時顯示繁體中文，其他（包括沒有設定語系，例如容器內）一律英文；要指定請加 `--lang zh` 或 `--lang en`，MCP 工具可帶 `lang` 參數。網頁服務（內部與公開模式）依瀏覽器 Accept-Language，可用 `?lang=` 切換。JSON 報告同時帶兩種語言：每個 finding 有 `msg`（中文）與 `msg_en`，盤點有 `non_cnsa` 與 `non_cnsa_en`，修補條目有 `en` 表格。
@@ -34,14 +37,15 @@
 
 | 功能 | 說明 |
 |---|---|
-| `scan` | TLS 五種模式握手：預設、只給 ML-KEM、只給傳統群組、HRR 測試（`X25519MLKEM768:*X25519`）、TLS 1.2 有限體 DHE。判定金鑰交換、協定底線、憑證三軸，憑證鏈逐張分類 |
+| `scan` | TLS 五種模式握手：預設、只給 ML-KEM、只給傳統群組、HRR 測試（`X25519MLKEM768:*X25519`）、TLS 1.2 有限體 DHE。判定金鑰交換、協定底線、憑證三軸，憑證鏈逐張分類，並對應 NSA 六步給出處置分類（`verdict.nsa`） |
 | `ssh` | 讀取伺服器 KEXINIT 的金鑰交換與主機金鑰清單，判定 mlkem768x25519（FIPS 203）、sntrup761（非 NIST）或無 PQC，以及是否提供 ML-DSA 主機金鑰。不登入 |
-| `--inventory` | NSA 盤點格式 CSV：協商群組、交握簽章、葉憑證與上層憑證金鑰、TLS 1.2 DHE、SSH 主機金鑰、非 CNSA 項目 |
-| `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證 |
-| `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組。0.4.1 起另列來源 IP（`per_src`：每台設備的連線數、有宣告 PQC、沒宣告 PQC、協商到 PQC；`client_no_pq_by_src`：來源、JA4、SNI），可以認出是哪台設備不支援；報告要給外部時加 `--no-src` 拿掉 |
-| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；OpenSSH ML-DSA 主機金鑰；IIS 以 Windows Server 2025 VM 實測） |
+| `--inventory` | NSA 盤點格式 CSV：協商群組、交握簽章、葉憑證與上層憑證金鑰、TLS 1.2 DHE、SSH 主機金鑰、非 CNSA 項目；0.5.0 起另有 `leaf_issuer`、`leaf_not_after`、`days_left`、`owner`、`priority`、`action`、`nsa_steps`（加在尾端，原有欄位不變） |
+| `--mitigation` | 同一格式，只輸出處置分類為 `mitigate` 的列（RSA 或 DH 低於 2048 位元、TLS 1.2 以下、SSH 只有 ssh-rsa／ssh-dss 主機金鑰） |
+| `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證。0.5.0 起加查 NSA 六步第 2 步：伺服器是否仍接受只給 X25519／P-256、ffdhe2048、非 CNSA 1.0 的 TLS 1.2 套件或 TLS 1.0／1.1（共 11 次握手） |
+| `passive` | 分析 pcap 或 tshark 抽出的 TSV，統計用戶端宣告與最終協商群組。0.4.1 起另列來源 IP（`per_src`：每台設備的連線數、有宣告 PQC、沒宣告 PQC、協商到 PQC；`client_no_pq_by_src`：來源、JA4、SNI），可以認出是哪台設備不支援；報告要給外部時加 `--no-src` 拿掉。0.5.0 起統計 QUIC 的 ClientHello（`by_transport`），SSH KEXINIT 的協商結果整理在 `ssh` |
+| `fix` | 查詢修補知識庫（nginx、Apache、HAProxy、Caddy、Go／Traefik、Node.js、Java、OpenSSH、Cloudflare、FortiOS、OpenSSL 3.0 作業系統；各伺服器的 CNSA 2.0 設定；國家安全系統移除弱選項的設定（nginx、Apache、HAProxy）；OpenSSH ML-DSA 主機金鑰；IIS 以 Windows Server 2025 VM 實測） |
 | `serve` | 網頁服務，含 SSRF 防護（位址檢查、解析後以 IP 連線、埠白名單、速率限制）；`--public` 為公開模式，見下方「公開模式」 |
-| `mcp` | stdio MCP 伺服器，給 Claude Code 等代理人使用；手冊在 `skill/pqc-doctor/SKILL.md` |
+| `mcp` | stdio MCP 伺服器，給 Claude Code 等代理人使用（`claude mcp add pqc-doctor -- docker run --rm -i ghcr.io/cyberqtw/pqc-doctor:latest mcp`）；手冊在 `skill/pqc-doctor/SKILL.md`，其他用戶端的設定見 [MCP 頁](https://cyberqtw.github.io/pqc-doctor/mcp.html) |
 
 輸出格式：終端摘要、`--json`、`--md`、`--html`、`--csv`（`-` 代表標準輸出）。
 
@@ -50,13 +54,15 @@
 主機的 OpenSSL 通常不到 3.5（Ubuntu 24.04 是 3.0.13），一律用容器執行。
 
 ```bash
-docker build -t pqc-doctor:dev .
+docker pull ghcr.io/cyberqtw/pqc-doctor:latest
+docker tag ghcr.io/cyberqtw/pqc-doctor:latest pqc-doctor:dev     # 或自行建置：docker build -t pqc-doctor:dev .
 
 docker run --rm pqc-doctor:dev scan example.com
 docker run --rm pqc-doctor:dev scan 203.0.113.10:443 --sni example.com     # CDN 後方原站
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --html /out/report.html
 docker run --rm pqc-doctor:dev ssh git.example.com
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/inventory.csv   # NSA 盤點表
+docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --mitigation /out/mitigation.csv # 只列要評估緩解計畫的項目
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # 加做 CNSA 2.0
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm pqc-doctor:dev --lang zh scan example.com                    # 繁體中文輸出（容器預設英文）
@@ -67,10 +73,11 @@ docker run --rm -v $PWD/cap:/cap pqc-doctor:dev --lang zh passive --pcap /cap/tr
 docker run -d -p 8792:8792 pqc-doctor:dev serve --bind 0.0.0.0 --allow 192.168.1.0/24
 
 # Claude Code 暫時掛載（不寫入設定）
-claude --mcp-config lab/mcp.json
+claude mcp add pqc-doctor -- docker run --rm -i ghcr.io/cyberqtw/pqc-doctor:latest mcp
+claude --mcp-config lab/mcp.json     # 或暫時掛載（不寫入設定）
 ```
 
-目標清單檔格式：每行 `label host port [sni]` 或 `host[:port]`，`#` 為註解。
+目標清單檔格式：每行 `label host port [sni]` 或 `host[:port]`，`#` 為註解。行尾可加 `owner=名稱 priority=數字`（值不含空白），會寫進結果與盤點表的同名欄位。
 
 ### 公開模式（`serve --public`）
 
@@ -113,6 +120,9 @@ docker run -d -p 127.0.0.1:8792:8792 -e PQC_TURNSTILE_SECRET=<secret> -v $PWD/au
 | SSH `verdict.hostkey` | `pqc`（提供 ssh-mldsa44-ed25519）／`transitional`／`flagged` |
 | `verdict.inventory.non_cnsa` | CNSA 1.0 與 2.0 都未核准的項目清單 |
 | `verdict.cnsa2.status` | `compliant`／`kex_ready`（憑證仍為 CNSA 1.0）／`not_ready`，只在 `--profile cnsa2` 時出現 |
+| `verdict.cnsa2.weak_accepted` | 仍接受的弱選項：`ec`（只給 X25519／P-256）、`ffdhe`、`tls12`（非 CNSA 1.0 套件）、`legacy`（TLS 1.0／1.1）。移除 X25519 與 P-256 只適用國家安全系統，一般公開網站應保留 |
+| `verdict.nsa.steps` | 高、中等級項目對應的 NSA 六步：1 盤點、2 TLS、3 信任鏈、4 憑證與程式碼簽章、5 軟體與韌體、6 隔離與監控 |
+| `verdict.nsa.action` | `mitigate`／`upgrade`（缺後量子金鑰交換，要更新軟體）／`enable`（調整設定）／`reissue`（換憑證或主機金鑰）／`ok`。只依掃描現象推斷，是否無法更新由管理者確認 |
 
 ### 非 CNSA 分類
 
@@ -135,15 +145,15 @@ CNSA 2.0 另外要求 ML-KEM-1024，只在 `--profile cnsa2` 時檢查。
 
 知識庫在 `pqc_doctor/remedies/*.toml`。`verified = false` 的條目不會出現在建議中（`--include-unverified` 才顯示）。
 
-`lab/run_matrix.py` 在本機 docker 網路內啟動 59 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
-另外驗證在 OpenSSL 3.0 上套用片段會失敗，以及 CNSA 2.0 片段、TLS 1.2 DHE 偵測、OpenSSH 10.6 ML-DSA 主機金鑰。修改知識庫後必須重跑：
+`lab/run_matrix.py` 在本機 docker 網路內啟動 66 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
+另外驗證在 OpenSSL 3.0 上套用片段會失敗，以及 CNSA 2.0 片段、TLS 1.2 DHE 偵測、弱選項檢查、OpenSSH 10.6 ML-DSA 主機金鑰。修改知識庫後必須重跑：
 
 ```bash
 python3 lab/run_matrix.py            # 全部
 python3 lab/run_matrix.py --only nginx --keep
 ```
 
-2026-12-03 結果：59/59 通過（`lab/results-20261203.json`；2026-11-24 的 38 案見 `lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
+2026-12-04 結果：66/66 通過（`lab/results-20261204.json`；2026-12-03 的 59 案見 `lab/results-20261203.json`，2026-11-24 的 38 案見 `lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
 
 - Ubuntu 24.04 的 Apache 加上 `SSLOpenSSLConfCmd Groups X25519MLKEM768...` 時 `apachectl configtest` 仍回 Syntax OK，但啟動失敗。
 - OpenSSH 9.9 支援 mlkem768x25519 但預設仍把 sntrup761 排第一。
@@ -152,6 +162,7 @@ python3 lab/run_matrix.py --only nginx --keep
 - IIS（Schannel）不在 Linux lab 矩陣內，條目是 2026-12-03 在 Windows Server 2025 評估版 VM（組建 26100.1742 與 26100.33438）手動實測驗證。
 - OpenSSL 3.5 的預設群組不含 ML-KEM-1024；nginx、Apache、HAProxy、Node 24、JDK 27 都要明確加入 SecP384r1MLKEM1024，加入後一般用戶端仍協商 X25519MLKEM768。
 - Traefik 3.8（Go 1.27.4）預設就接受 SecP384r1MLKEM1024；Caddy 2.11.9 的 curves 不認得這個名稱，寫入後無法啟動。
+- nginx、Apache、HAProxy 沿用 OpenSSL 3.5 預設群組時，TLS 1.3 只給 X25519／P-256 或只給 ffdhe2048 都能握手，TLS 1.2 也接受 ECDHE-ECDSA-CHACHA20-POLY1305 這類套件。套用 CNSA 嚴格設定後全部被拒，但 OpenSSL 3.5 的一般用戶端不送 SecP384r1MLKEM1024，會協商到沒有後量子保護的 secp384r1。
 - OpenSSH 10.6p2 的 `ssh-keygen -A` 會產生 ssh-mldsa44-ed25519 主機金鑰並預設提供；sshd_config 明確列出 HostKey 時要自己加上。OpenSSH 10.6 沒有 ML-KEM-1024 金鑰交換，也沒有 ML-DSA-87 主機金鑰，無法符合 CNSA 2.0。
 
 ## 測試
@@ -164,7 +175,7 @@ python3 -m unittest discover -s tests       # 單元測試（含 1123 被動側�
 
 ## 範圍外
 
-QUIC（HTTP/3）、IPsec、資料庫與應用層加密、根憑證庫與私有 CA 階層（只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內密碼學用法（可搭配 CycloneDX CBOM）。
+主動掃描的 QUIC（HTTP/3；被動分析看得到 QUIC 的 ClientHello）、IPsec、Wi-Fi、資料庫與應用層加密、根憑證庫與私有 CA 階層（只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內密碼學用法（可搭配 CycloneDX CBOM）。
 
 ## 已知環境陷阱
 

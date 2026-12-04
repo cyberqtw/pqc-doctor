@@ -39,10 +39,21 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 - 公開網站的憑證目前拿不到 ML-DSA：建議是改用 P-384 或 RSA 3072 並準備快速輪替，而不是「換成 ML-DSA」。CDN 邊緣憑證由 CDN 決定。
 - SSH `hostkey = flagged`：建議 OpenSSH 10.6 以上加入 ssh-mldsa44-ed25519 主機金鑰，保留舊金鑰給舊用戶端。
 - `cnsa2.status`：`kex_ready` 代表金鑰交換與加密套件已符合，只差 ML-DSA-87 憑證；OpenSSH 目前無法符合 CNSA 2.0（沒有 ML-KEM-1024 金鑰交換與 ML-DSA-87 主機金鑰）。
+- `cnsa2.weak_accepted`（`profile: "cnsa2"`）列出伺服器仍接受的弱選項：`ec`（只給 X25519／P-256 也能握手）、`ffdhe`（TLS 1.3 有限體 DH）、`tls12`（非 CNSA 1.0 的 TLS 1.2 套件）、`legacy`（TLS 1.0／1.1）。
+  移除 X25519 與 P-256 只建議給國家安全系統或明確要求 CNSA 的環境；一般公開網站要保留，否則尚未支援 ML-KEM 的用戶端會連不上或退回 P-384。`legacy` 對任何網站都該關掉。
+
+## NSA 六步與處置
+
+- 每個結果的 `verdict.nsa` 有 `steps`（對應 NSA 六步：1 盤點、2 TLS、3 信任鏈、4 憑證與程式碼簽章、5 軟體與韌體、6 隔離與監控）與 `action`。
+- `action`：`mitigate`（RSA 或 DH 低於 2048 位元、TLS 1.2 以下、SSH 只有 ssh-rsa／ssh-dss 主機金鑰，多半是舊系統）、`upgrade`（要更新軟體才有後量子金鑰交換）、`enable`（調整設定即可）、`reissue`（換憑證或主機金鑰）、`ok`。
+  分類只依掃描現象推斷：`mitigate` 要說成「先確認能否更新，不能就列入緩解計畫（隔離、監控、汰換）」，不要直接斷定無法更新。
+- 使用者要依 NSA、數位產業署或金管會指引整理時，用 `steps` 分組，並說明 IPsec、Wi-Fi、程式碼簽章不在掃描範圍。對照頁：https://cyberqtw.github.io/pqc-doctor/guidance.html 。
+- 盤點表（CLI `--inventory`）有 `owner`、`priority`（目標清單行尾 `owner=… priority=…`）、`leaf_not_after`、`days_left`、`action`、`nsa_steps`，可直接排序；`--mitigation` 只輸出 `mitigate` 的列。
+- `analyze_pcap` 的 `by_transport` 分 TCP 與 QUIC，`ssh` 欄位是側錄中 SSH KEXINIT 的協商結果；這是第 6 步「監控網路中的舊密碼」能提供的資料，結論只能說「有觀察到／沒觀察到」。
 
 ## 範圍外
 
-QUIC（HTTP/3）、IPsec、資料庫與應用層加密、根憑證庫與私有 CA 階層（工具只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內的密碼學用法（可搭配 CycloneDX CBOM 工具）。遇到時直接說明不在範圍內。
+主動掃描的 QUIC（HTTP/3；被動分析看得到 QUIC 的 ClientHello）、IPsec、Wi-Fi、資料庫與應用層加密、根憑證庫與私有 CA 階層（工具只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內的密碼學用法（可搭配 CycloneDX CBOM 工具）。遇到時直接說明不在範圍內。
 
 ## 改設定前提醒使用者
 

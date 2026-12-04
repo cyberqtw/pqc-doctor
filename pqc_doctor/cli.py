@@ -17,10 +17,11 @@ MSG = {
     "zh": {
         "desc": "TLS／SSH 後量子金鑰交換檢測與修補建議", "lang": "輸出語言（預設依 LC_ALL／LANG：zh* 為繁體中文，其他為英文）",
         "json": "輸出 JSON（- 為標準輸出）", "md": "輸出 Markdown", "html": "輸出 HTML", "csv": "輸出 CSV",
-        "inventory": "輸出 NSA 盤點格式的 CSV（金鑰交換、簽章、憑證鏈、非 CNSA 項目）",
-        "profile": "額外檢查：cnsa2＝CNSA 2.0（ML-KEM-1024、AES-256、ML-DSA-87）",
+        "inventory": "輸出 NSA 盤點格式的 CSV（金鑰交換、簽章、憑證鏈、非 CNSA 項目、憑證到期日、負責人、處置分類）",
+        "mitigation": "只輸出處置分類為「評估緩解計畫」的盤點列（連傳統基準都不到的舊系統）",
+        "profile": "額外檢查：cnsa2＝CNSA 2.0（ML-KEM-1024、AES-256、ML-DSA-87），並檢查弱曲線、ffdhe、非 CNSA 1.0 的 TLS 1.2 套件與 TLS 1.0／1.1",
         "unverified": "顯示尚未經 lab 驗證的修補建議", "workers": "同時掃描數", "file": "目標清單檔",
-        "scan": "TLS 主動握手（預設五種模式，--profile cnsa2 再加兩種）", "targets": "host、host:port 或 https://host:port",
+        "scan": "TLS 主動握手（預設五種模式，--profile cnsa2 再加六種）", "targets": "host、host:port 或 https://host:port",
         "sni": "指定 SNI（掃 IP 或原站時使用）", "timeout": "每次握手逾時秒數",
         "ssh": "SSH 金鑰交換探測（不登入）", "ssh_targets": "host 或 host:port（預設 22）",
         "passive": "分析 pcap 或 tshark 抽出的 TSV", "pcap": "pcap 檔", "parsed": "含 clienthello.tsv、serverhello.tsv 的目錄",
@@ -53,10 +54,11 @@ MSG = {
         "desc": "Post-quantum key exchange checks for TLS and SSH, with remediation advice",
         "lang": "output language (default from LC_ALL/LANG: zh* gives Traditional Chinese, anything else English)",
         "json": "write JSON (- for standard output)", "md": "write Markdown", "html": "write HTML", "csv": "write CSV",
-        "inventory": "write a CSV in NSA inventory format (key exchange, signatures, certificate chain, non-CNSA items)",
-        "profile": "extra checks: cnsa2 = CNSA 2.0 (ML-KEM-1024, AES-256, ML-DSA-87)",
+        "inventory": "write a CSV in NSA inventory format (key exchange, signatures, certificate chain, non-CNSA items, certificate expiry, owner, action)",
+        "mitigation": "write only the inventory rows whose action is mitigate (legacy systems below even classical baselines)",
+        "profile": "extra checks: cnsa2 = CNSA 2.0 (ML-KEM-1024, AES-256, ML-DSA-87), plus weaker curves, ffdhe, TLS 1.2 suites outside CNSA 1.0 and TLS 1.0/1.1",
         "unverified": "also show remediation advice not yet verified in the lab", "workers": "parallel scans", "file": "file with a list of targets",
-        "scan": "active TLS handshakes (five modes by default, two more with --profile cnsa2)", "targets": "host, host:port or https://host:port",
+        "scan": "active TLS handshakes (five modes by default, six more with --profile cnsa2)", "targets": "host, host:port or https://host:port",
         "sni": "SNI to send (when scanning an IP address or an origin)", "timeout": "timeout per handshake, in seconds",
         "ssh": "SSH key exchange probe (no login)", "ssh_targets": "host or host:port (default 22)",
         "passive": "analyze a pcap or TSV files extracted with tshark", "pcap": "pcap file", "parsed": "directory with clienthello.tsv and serverhello.tsv",
@@ -98,19 +100,36 @@ def _lang_from_argv(argv):
     return i18n.from_env()
 
 
+TAG_KEYS = ("owner", "priority")
+
+
 def _load_targets(path, default_port):
-    """每行：label host port [sni]，或單一 host[:port]。# 開頭為註解。"""
+    """每行：label host port [sni]，或單一 host[:port]。# 開頭為註解。
+    行尾可加 owner=… priority=…（不含空白），寫進結果與盤點表，給 NSA 六步指引的排序與負責人追蹤用。"""
     jobs = []
-    for line in open(path):
+    with open(path) as f:
+        lines = f.read().splitlines()
+    for line in lines:
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        parts = line.split()
+        parts, tags = [], {}
+        for x in line.split():
+            k, sep, v = x.partition("=")
+            if sep and k in TAG_KEYS:
+                tags[k] = v
+            else:
+                parts.append(x)
+        if not parts:
+            continue
         if len(parts) >= 3:
-            jobs.append(dict(label=parts[0], host=parts[1], port=int(parts[2]), sni=parts[3] if len(parts) > 3 else None))
+            job = dict(label=parts[0], host=parts[1], port=int(parts[2]), sni=parts[3] if len(parts) > 3 else None)
         else:
             h, p = scan.parse_target(parts[0], default_port)
-            jobs.append(dict(label=None, host=h, port=p, sni=None))
+            job = dict(label=None, host=h, port=p, sni=None)
+        if tags:
+            job["tags"] = tags
+        jobs.append(job)
     return jobs
 
 
@@ -119,7 +138,8 @@ def _emit(env, args):
     lang, m = args.lang, MSG[args.lang]
     for attr, fn in (("json", lambda e: json.dumps(e, ensure_ascii=False, indent=2)),
                      ("md", lambda e: report.markdown(e, lang)), ("html", lambda e: report.html_report(e, lang)),
-                     ("csv", lambda e: report.to_csv(e, lang)), ("inventory", lambda e: report.to_inventory_csv(e, lang))):
+                     ("csv", lambda e: report.to_csv(e, lang)), ("inventory", lambda e: report.to_inventory_csv(e, lang)),
+                     ("mitigation", lambda e: report.to_inventory_csv(e, lang, only_action="mitigate"))):
         path = getattr(args, attr, None)
         if path:
             data = fn(env)
@@ -154,7 +174,7 @@ def cmd_ssh(args):
         h, p = scan.parse_target(t, 22)
         jobs.append(dict(label=None, host=h, port=p))
     if args.file:
-        jobs += [dict(label=j["label"], host=j["host"], port=j["port"]) for j in _load_targets(args.file, 22)]
+        jobs += [{k: j[k] for k in ("label", "host", "port", "tags") if k in j} for j in _load_targets(args.file, 22)]
     env = scan.envelope(scan.run([(scan.ssh_one, dict(**j, include_unverified=args.include_unverified, profile=args.profile))
                                   for j in jobs], args.workers))
     _emit(env, args)
@@ -232,6 +252,7 @@ def main(argv=None):
         p.add_argument("--json", metavar="PATH", help=m["json"]); p.add_argument("--md", metavar="PATH", help=m["md"])
         p.add_argument("--html", metavar="PATH", help=m["html"]); p.add_argument("--csv", metavar="PATH", help=m["csv"])
         p.add_argument("--inventory", metavar="PATH", help=m["inventory"])
+        p.add_argument("--mitigation", metavar="PATH", help=m["mitigation"])
         p.add_argument("--profile", choices=scan.PROFILES, help=m["profile"])
         p.add_argument("--include-unverified", action="store_true", help=m["unverified"])
         p.add_argument("--workers", type=int, default=6, help=m["workers"])

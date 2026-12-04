@@ -1,0 +1,42 @@
+<h1>MCP server</h1>
+<p>pqc-doctor includes an MCP (Model Context Protocol) server, so AI agents such as Claude can scan TLS and SSH in your own environment, read the inventory fields and look up lab-tested remediation steps.
+The server runs over stdio in a local container. Scans leave from your network, and no result is sent to any pqc-doctor host.</p>
+<h2>Tools</h2>
+<div class="tw"><table><tr><th>Tool</th><th>Purpose</th></tr>
+<tr><td><code>scan_tls</code></td><td>Active TLS handshakes that judge key exchange, protocol floor and certificate separately, produce the NSA inventory fields and an action (<code>verdict.nsa</code>), and attach remediation advice. <code>profile: "cnsa2"</code> adds CNSA 2.0 and weaker-option checks.</td></tr>
+<tr><td><code>scan_ssh</code></td><td>Reads the SSH server's KEXINIT and judges ML-KEM, sntrup761 and ML-DSA host keys. Never logs in.</td></tr>
+<tr><td><code>recommend_fix</code></td><td>Looks up the remediation steps, configuration snippet, pitfalls and verification for one software.</td></tr>
+<tr><td><code>list_remedies</code></td><td>Lists the remediation knowledge base entries and their verification status.</td></tr>
+<tr><td><code>analyze_pcap</code></td><td>Analyzes a pcap readable on the server, counts the groups clients offer and finally negotiate, and lists source devices that offer no post-quantum group.</td></tr>
+</table></div>
+<h2>Install</h2>
+<p>Docker is required. The image is published on GitHub Container Registry for amd64 and arm64.</p>
+<h3>Claude Code</h3>
+<pre>claude mcp add pqc-doctor -- docker run --rm -i {image}:latest mcp</pre>
+<p>The server answers in English by default; add <code>--lang zh</code> for Traditional Chinese. Every tool also takes a <code>lang</code> argument, and the agent answers in your language.</p>
+<h3>Claude Desktop and other MCP clients</h3>
+<p>Add this to the client's MCP configuration file:</p>
+<pre>{{
+  "mcpServers": {{
+    "pqc-doctor": {{
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "{image}:latest", "mcp"]
+    }}
+  }}
+}}</pre>
+<h3>Analyzing captures</h3>
+<p><code>analyze_pcap</code> reads paths inside the container, so mount the capture directory read-only, for example by adding <code>"-v", "/srv/captures:/cap:ro"</code> to args, then ask the agent to analyze <code>/cap/traffic.pcapng</code>.</p>
+<h3>Agent manual</h3>
+<p><a href="{repo}/blob/main/skill/pqc-doctor/SKILL.md">skill/pqc-doctor/SKILL.md</a> in the repository holds the reporting rules (keep the three axes separate, non-CNSA does not mean broken, suggest removing weaker options only for national security systems, and so on).
+Claude Code users can copy the whole <code>skill/pqc-doctor</code> directory into <code>~/.claude/skills/</code>.</p>
+<h2>Examples</h2>
+<pre>Use pqc-doctor to check example.com and the SSH server git.example.com, group the actions by the NSA six steps, and list what needs a software update.</pre>
+<pre>Scan vpn.example.com with the CNSA 2.0 profile, tell me which weaker options it still accepts, and how to change nginx.</pre>
+<h2>Authorization and scope</h2>
+<ul class="list">
+<li>Only scan targets you own or are authorized to test. The tool descriptions tell the agent to ask when unsure.</li>
+<li>At most 20 targets per call. A standard TLS check makes 5 handshakes per target, <code>cnsa2</code> makes 11; SSH only reads KEXINIT.</li>
+<li>To scan services on the local machine from the container on Linux, add <code>--network host</code>.</li>
+</ul>
+<h2>Why there is no remote MCP</h2>
+<p>The online checker at pqc.cyberq.tw prevents abuse with human verification and rate limits, which an agent cannot pass. A remote scanning endpoint without verification would be a public scanning API, so the MCP server only runs locally. To look up remediation steps only, browse the <a href="remedies/index.html">remediation knowledge base</a>.</p>

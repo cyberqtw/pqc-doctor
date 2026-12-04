@@ -1,0 +1,46 @@
+<h1>Guidance mapping</h1>
+<p>This page explains which items of three post-quantum migration guidance documents the pqc-doctor scans, inventory and reports can provide evidence for, and what is outside their scope.
+The mapping only describes the data the tool can provide; using it does not mean you comply with any guidance. The official documents are authoritative.</p>
+<div class="toc"><b>Contents</b><ol><li><a href="#nsa">NSA six steps</a></li><li><a href="#adi">Taiwan Administration for Digital Industries: Post-Quantum Cryptography Migration Guide</a></li>
+<li><a href="#fsc">Taiwan Financial Supervisory Commission: PQC migration reference guide for the financial sector</a></li><li><a href="#gaps">Common limits</a></li></ol></div>
+
+<h2 id="nsa">NSA six steps</h2>
+<p>In December 2026 the NSA released "Immediate Actions to Push Toward Post-Quantum", which lists six ordered steps. From 0.5.0 every scan result carries <code>verdict.nsa</code> (the related steps and an action),
+reports gain a "By the NSA six steps" section, and the table gains an "Action (NSA steps)" column.</p>
+{nsa_table}
+<p>Actions: <b>assess for mitigation plan</b> (RSA or DH below 2048 bits, TLS below 1.2, SSH with only SHA-1/DSA host keys; usually legacy systems that cannot be updated), <b>update software</b> (no post-quantum key exchange),
+<b>change settings</b>, <b>replace certificate or key</b>, <b>no action</b>. The action is inferred only from what the scan sees; administrators decide whether a system really cannot be updated.
+<code>--mitigation</code> writes only the rows to assess for a mitigation plan.</p>
+<p class="mut">Reference: <a href="https://arstechnica.com/gadgets/2026/12/the-nsas-six-steps-to-prepare-for-post-quantum-cryptography/" rel="noopener noreferrer">Ars Technica: The NSA's six steps to prepare for post-quantum cryptography</a> (2026-12-03)</p>
+
+<h2 id="adi">Taiwan Administration for Digital Industries: Post-Quantum Cryptography Migration Guide</h2>
+<p>Supported by the Administration for Digital Industries of the Ministry of Digital Affairs and published by the Post-Quantum Cybersecurity Industry Alliance and the Institute for Information Industry (version 1.00, 16 April 2025). It proposes a four-step migration roadmap and a migration checklist in Table 17.</p>
+<div class="tw"><table><tr><th>Guide item</th><th>What pqc-doctor provides</th><th>Out of scope</th></tr>
+<tr><td>1. Build a quantum-readiness plan (scope, crypto agility, plan testing and validation)</td><td>Current state: which services negotiate ML-KEM, which stop at TLS 1.2, how many days certificates have left. Testing and validation: rerun the same command after a fix; the lab matrix records each software's default behavior and switching pitfalls.</td><td>Project team, budget and schedule are the organization's to set.</td></tr>
+<tr><td>2. Inventory cryptographic assets (scan with automated tools, analyze TLS/SSH/IPsec, build the inventory, assess risk and order)</td><td>Active <code>scan</code> and <code>ssh</code> scans and <code>passive</code> capture analysis; <code>--inventory</code> writes the list with algorithm classes, certificate expiry, <code>owner</code>, <code>priority</code> and the action, ready for sorting.</td><td>IPsec, cryptographic libraries inside applications, HSMs and database encryption. The inventory covers the network service layer only.</td></tr>
+<tr><td>3. Discuss quantum readiness with technology vendors</td><td>Reports list the guessed server software and the "update software" items, usable as a list of questions for vendors; remediation entries record tested behavior per version.</td><td>Vendor answers and commitments.</td></tr>
+<tr><td>4. Confirm the supply chain's quantum readiness</td><td>With authorization, scan the external services vendors provide; the results are objective data for vendor assessment.</td><td>Vendors' internal systems.</td></tr>
+<tr><td>Table 17: interoperability testing, continuous monitoring, vendor compliance</td><td>Rescans after fixes and the weaker-option checks of <code>--profile cnsa2</code>; schedule <code>passive</code> on regular captures to track devices that still offer no post-quantum group.</td><td>Performance evaluation, documentation, staff training, backup and recovery.</td></tr>
+</table></div>
+<p class="mut">Reference: <a href="https://www-api.moda.gov.tw/File/Get/adi/zh-tw/3m7h6KvGXJUUWmU" rel="noopener noreferrer">Post-Quantum Cryptography Migration Guide (PDF in Chinese, Ministry of Digital Affairs website)</a></p>
+
+<h2 id="fsc">Taiwan Financial Supervisory Commission: PQC migration reference guide for the financial sector</h2>
+<p>Released by the Financial Supervisory Commission on 18 June 2026, with recommendations on governance, cryptographic inventory, crypto agility, ecosystem collaboration, risk prioritization, supply chain management and testing and cutover, aiming to complete the migration by 2035.
+The aspects below are taken from the press coverage; the guide itself is authoritative.</p>
+<div class="tw"><table><tr><th>Aspect</th><th>What pqc-doctor provides</th><th>Out of scope</th></tr>
+<tr><td>Governance and cross-department collaboration</td><td>The <code>owner</code> column of the inventory assigns a responsible team, so each department can claim its services.</td><td>Board-level risk governance and working group operations.</td></tr>
+<tr><td>Cryptographic inventory (CBOM)</td><td>A cryptographic list for the network service layer: key exchange groups, certificate and host key algorithms, chains, issuers and expiry dates.</td><td>A complete CBOM (applications, key management, HSMs, database encryption). The inventory is CSV; CycloneDX CBOM output is not available yet.</td></tr>
+<tr><td>Crypto agility</td><td>Days left on certificates show whether rotation keeps up; reports point out settings that block replacement, such as hard-coded group lists (<code>no_mlkem</code>); remediation entries show that changing the group list is enough to switch.</td><td>Modular design of applications and hard-coded keys.</td></tr>
+<tr><td>Ecosystem collaboration and supply chain management</td><td>As in the vendor rows above: scan results as the basis for asking and assessing vendors.</td><td>Procurement and outsourcing contract terms.</td></tr>
+<tr><td>Risk prioritization</td><td>The <code>priority</code> column, the action and the NSA steps; passive analysis lists, per source device, the connections that offer no post-quantum group.</td><td>Assessing data sensitivity and retention periods.</td></tr>
+<tr><td>Testing and cutover</td><td>Hybrid key exchange (X25519MLKEM768) is the current recommendation; scan before and after a fix and compare. The lab records switching pitfalls, for example Apache on Ubuntu 24.04 passes configtest with an ML-KEM group but fails to start.</td><td>Downtime, rollback drills and business testing.</td></tr>
+<tr><td>Audit evidence (practical need)</td><td>JSON reports carry the scan time, OpenSSL and OpenSSH versions and the raw result of every handshake mode; keep the before and after reports as evidence.</td><td>Retention, sign-off and the audit process itself.</td></tr>
+</table></div>
+<p class="mut">References (in Chinese): <a href="https://www.ithome.com.tw/news/176824" rel="noopener noreferrer">iThome</a>, <a href="https://www.cna.com.tw/news/afe/202606180393.aspx" rel="noopener noreferrer">Central News Agency</a> (2026-06-18)</p>
+
+<h2 id="gaps">Common limits</h2>
+<ul class="list">
+<li>Only TLS and SSH handshakes on the network are visible; IPsec, Wi-Fi, code signing, application internals and data at rest are not.</li>
+<li>An active scan shows only what was seen at scan time from the scanner's location; origins behind a CDN or load balancer need to be scanned separately.</li>
+<li>Non-CNSA means an algorithm approved by neither CNSA 1.0 nor CNSA 2.0; it marks items to plan for replacement, not a claim that the algorithm is broken.</li>
+</ul>

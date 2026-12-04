@@ -1,0 +1,40 @@
+<h1>MCP 伺服器</h1>
+<p>pqc-doctor 內建 MCP（Model Context Protocol）伺服器，讓 Claude 等 AI 代理人在你的環境直接掃描 TLS 與 SSH、讀取盤點欄位、查詢經 lab 實測的修補步驟。伺服器以 stdio 在本機容器內執行，掃描從你的網路發出，結果不會送到 pqc-doctor 的任何主機。</p>
+<h2>工具</h2>
+<div class="tw"><table><tr><th>工具</th><th>用途</th></tr>
+<tr><td><code>scan_tls</code></td><td>TLS 主動握手，分開判定金鑰交換、協定底線與憑證，產出 NSA 盤點欄位與處置分類（<code>verdict.nsa</code>），附上修補建議。<code>profile: "cnsa2"</code> 加查 CNSA 2.0 與弱選項。</td></tr>
+<tr><td><code>scan_ssh</code></td><td>讀取 SSH 伺服器的 KEXINIT，判定 ML-KEM、sntrup761 與 ML-DSA 主機金鑰。不登入。</td></tr>
+<tr><td><code>recommend_fix</code></td><td>查詢單一軟體的修補步驟、設定片段、注意事項與驗證方法。</td></tr>
+<tr><td><code>list_remedies</code></td><td>列出修補知識庫條目與驗證狀態。</td></tr>
+<tr><td><code>analyze_pcap</code></td><td>分析伺服器上可讀的 pcap，統計用戶端宣告與最終協商的群組，列出沒有宣告後量子群組的來源設備。</td></tr>
+</table></div>
+<h2>安裝</h2>
+<p>需要 Docker。映像發布在 GitHub Container Registry，支援 amd64 與 arm64。</p>
+<h3>Claude Code</h3>
+<pre>claude mcp add pqc-doctor -- docker run --rm -i {image}:latest mcp</pre>
+<p>要中文輸出加 <code>--lang zh</code>：<code>docker run --rm -i {image}:latest --lang zh mcp</code>。每個工具也接受 <code>lang</code> 參數，代理人會依你的語言回答。</p>
+<h3>Claude Desktop 與其他 MCP 用戶端</h3>
+<p>在用戶端的 MCP 設定檔加入：</p>
+<pre>{{
+  "mcpServers": {{
+    "pqc-doctor": {{
+      "command": "docker",
+      "args": ["run", "--rm", "-i", "{image}:latest", "mcp"]
+    }}
+  }}
+}}</pre>
+<h3>分析側錄檔</h3>
+<p><code>analyze_pcap</code> 讀的是容器內的路徑，要把側錄目錄唯讀掛進去，例如在 args 加入 <code>"-v", "/srv/captures:/cap:ro"</code>，再請代理人分析 <code>/cap/traffic.pcapng</code>。</p>
+<h3>代理人手冊</h3>
+<p>repo 的 <a href="{repo}/blob/main/skill/pqc-doctor/SKILL.md">skill/pqc-doctor/SKILL.md</a> 寫了報告規則（三軸分開寫、非 CNSA 不等於已被攻破、弱選項只對國家安全系統建議移除等）。Claude Code 使用者可以把整個 <code>skill/pqc-doctor</code> 目錄複製到 <code>~/.claude/skills/</code>。</p>
+<h2>範例</h2>
+<pre>用 pqc-doctor 檢查 example.com 與 git.example.com 的 SSH，依 NSA 六步整理處置，並列出要更新軟體的項目。</pre>
+<pre>用 CNSA 2.0 設定檔掃描 vpn.example.com，告訴我還接受哪些弱選項，以及 nginx 要怎麼改。</pre>
+<h2>授權與範圍</h2>
+<ul class="list">
+<li>只掃描你擁有或已取得授權的目標。工具描述已要求代理人在不確定時先詢問。</li>
+<li>每次呼叫最多 20 個目標。TLS 一般檢查每個目標 5 次握手，<code>cnsa2</code> 為 11 次；SSH 只讀取 KEXINIT。</li>
+<li>從容器掃描本機服務時，Linux 要加 <code>--network host</code>。</li>
+</ul>
+<h2>為什麼沒有遠端 MCP</h2>
+<p>線上檢測 pqc.cyberq.tw 以人機驗證與次數限制防止濫用，代理人無法通過人機驗證。開放不需驗證的遠端掃描端點等於提供公開的掃描 API，所以 MCP 只在本機執行。只想查修補步驟，可以直接看<a href="remedies/index.html">修補知識庫</a>。</p>

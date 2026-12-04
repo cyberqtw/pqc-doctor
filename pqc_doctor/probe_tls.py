@@ -19,9 +19,18 @@ MODES = {
     # CNSA 2.0 設定檔：ML-KEM-1024（混合或純）、TLS 1.3 的 AES-256 套件
     "cnsa2_kex": ["-groups", cnsa.CNSA2_TLS_GROUPS],
     "cnsa2_cipher": ["-tls1_3", "-ciphersuites", cnsa.CNSA2_TLS_CIPHER],
+    # NSA 2026-12 六步指引第 2 步：移除較弱的橢圓曲線與已淘汰的 DH 選項，TLS 1.2 只接受 CNSA 1.0 演算法
+    # 只提供 X25519 與 P-256：能握手表示仍接受 CNSA 未核准的曲線
+    "cnsa_weak_ec": ["-tls1_3", "-groups", cnsa.WEAK_EC_PROBE_GROUPS],
+    # TLS 1.3 只提供 ffdhe2048（OpenSSL 3.5 的預設群組清單含 ffdhe2048、ffdhe3072）
+    "cnsa_ffdhe": ["-tls1_3", "-groups", cnsa.FFDHE_PROBE_GROUPS],
+    # TLS 1.2 只提供 CNSA 1.0 以外的加密套件（排除 AES-256-GCM-SHA384）
+    "cnsa_tls12": ["-tls1_2", "-cipher", cnsa.TLS12_NON_CNSA_CIPHERS],
+    # 只提供 TLS 1.0 與 1.1
+    "legacy_proto": ["-no_tls1_3", "-no_tls1_2", "-cipher", "DEFAULT:@SECLEVEL=0"],
 }
 BASE_MODES = ["default", "pqc_only", "classical_only", "hrr", "tls12_dhe"]
-PROFILE_MODES = {"cnsa2": ["cnsa2_kex", "cnsa2_cipher"]}
+PROFILE_MODES = {"cnsa2": ["cnsa2_kex", "cnsa2_cipher", "cnsa_weak_ec", "cnsa_ffdhe", "cnsa_tls12", "legacy_proto"]}
 PEM_RE = re.compile(r"-----BEGIN CERTIFICATE-----.+?-----END CERTIFICATE-----", re.S)
 
 ERR_RE = re.compile(r"alert|errno|refused|unreachable|lookup|timed out|reset|no protocols|wrong version", re.I)

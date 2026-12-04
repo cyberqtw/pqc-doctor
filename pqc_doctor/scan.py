@@ -49,21 +49,26 @@ def parse_target(s, default_port):
 PROFILES = ("cnsa2",)
 
 
-def tls_one(host, port=443, sni=None, label=None, include_unverified=False, timeout=12, profile=None):
+def _tags(tags):
+    """目標清單的 owner、priority（盤點表追蹤欄位），只收短字串。"""
+    return {k: str(v)[:100] for k, v in (tags or {}).items() if k in ("owner", "priority") and v}
+
+
+def tls_one(host, port=443, sni=None, label=None, include_unverified=False, timeout=12, profile=None, tags=None):
     sni = sni if sni is not None else (None if _is_ip(host) else host)
     r = probe_tls.probe(host, port, sni, label, timeout=timeout, profile=profile)
     fp = fingerprint.http(host, port, sni, r.get("cert"))
     v = verdict.tls(r, fp)
     rec = remedies.recommend_tls(v, fp, include_unverified)
-    return i18n.annotate({"type": "tls", **r, "fingerprint": fp, "verdict": v, **rec})
+    return i18n.annotate({"type": "tls", **r, **_tags(tags), "fingerprint": fp, "verdict": v, **rec})
 
 
-def ssh_one(host, port=22, label=None, include_unverified=False, timeout=10, profile=None):
+def ssh_one(host, port=22, label=None, include_unverified=False, timeout=10, profile=None, tags=None):
     r = probe_ssh.probe(host, port, label, timeout)
     fp = fingerprint.from_ssh_banner(r.get("banner"))
     v = verdict.ssh(r, fp, profile)
     rec = remedies.recommend_ssh(v, fp, include_unverified)
-    return i18n.annotate({"type": "ssh", **r, "fingerprint": fp, "verdict": v, **rec})
+    return i18n.annotate({"type": "ssh", **r, **_tags(tags), "fingerprint": fp, "verdict": v, **rec})
 
 
 def run(jobs, workers=6):

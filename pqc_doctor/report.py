@@ -1,10 +1,11 @@
 """輸出格式：終端摘要、Markdown、HTML、CSV。每個格式都有 lang 參數（zh／en），英文字串在 i18n.py。"""
 
 import csv
+import datetime as dt
 import html
 import io
 
-from . import cnsa, i18n
+from . import cnsa, i18n, nsa
 
 LEVEL = {"high": "高", "medium": "中", "info": "資訊"}
 NSA_FOOTER = ("非 CNSA 指 CNSA 1.0 與 2.0 都未核准的演算法。NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求盤點這類項目，"
@@ -30,16 +31,28 @@ def _row(r, lang="zh"):
                 "hrr": HRR.get(v.get("hrr"), v.get("hrr")), "cert": cdesc,
                 "software": (r.get("fingerprint") or {}).get("primary") or "?",
                 "non_cnsa": "；".join((v.get("inventory") or {}).get("non_cnsa") or []) or "-",
-                "cnsa2": (v.get("cnsa2") or {}).get("label") or "-"}
+                "cnsa2": (v.get("cnsa2") or {}).get("label") or "-", "action": _action(v)}
     if r["type"] == "ssh":
         hk = r.get("server_hostkeys") or []
         return {"type": "SSH", "target": r["label"], "status": SSH_KEX.get(v.get("kex"), v.get("kex")),
                 "detail": r.get("negotiated_kex") or "-", "hrr": "-", "cert": ", ".join(hk) or r.get("host_key_alg") or "-",
                 "software": r.get("banner") or "?",
                 "non_cnsa": "；".join((v.get("inventory") or {}).get("non_cnsa") or []) or "-",
-                "cnsa2": (v.get("cnsa2") or {}).get("label") or "-"}
+                "cnsa2": (v.get("cnsa2") or {}).get("label") or "-", "action": _action(v)}
     return {"type": "ERR", "target": r.get("label"), "status": r.get("error"), "detail": "", "hrr": "", "cert": "",
-            "software": "", "non_cnsa": "", "cnsa2": ""}
+            "software": "", "non_cnsa": "", "cnsa2": "", "action": ""}
+
+
+def _action(v, lang="zh"):
+    """處置分類加上對應的 NSA 步驟，例如「調整設定（2、4）」。"""
+    n = v.get("nsa") or {}
+    if not n.get("action"):
+        return "-"
+    label = nsa.action_label(n["action"], lang)
+    steps = n.get("steps") or []
+    if not steps:
+        return label
+    return f"{label} ({', '.join(map(str, steps))})" if lang == "en" else f"{label}（{'、'.join(map(str, steps))}）"
 
 
 def _row_en(r):
@@ -54,20 +67,22 @@ def _row_en(r):
                 "hrr": i18n.HRR.get(v.get("hrr"), v.get("hrr")),
                 "cert": f"{leaf['desc']} ({i18n.CLASS[leaf['class']]})" if leaf else "-",
                 "software": (r.get("fingerprint") or {}).get("primary") or "?", "non_cnsa": nc,
-                "cnsa2": i18n.CNSA2.get(cn, "-")}
+                "cnsa2": i18n.CNSA2.get(cn, "-"), "action": _action(v, "en")}
     row = _row(r)
-    row.update(non_cnsa=nc, cnsa2=i18n.CNSA2.get(cn, "-"))
+    row.update(non_cnsa=nc, cnsa2=i18n.CNSA2.get(cn, "-"), action=_action(v, "en") if r.get("type") in ("tls", "ssh") else "")
     if r["type"] == "ssh":
         row["status"] = i18n.SSH_KEX.get(v.get("kex"), v.get("kex"))
     return row
 
 
 COLS = [("type", "類型"), ("target", "目標"), ("status", "金鑰交換"), ("detail", "預設協商"),
-        ("hrr", "HRR 行為"), ("cert", "憑證／主機金鑰"), ("non_cnsa", "非 CNSA 項目"), ("software", "軟體（推測）")]
+        ("hrr", "HRR 行為"), ("cert", "憑證／主機金鑰"), ("non_cnsa", "非 CNSA 項目"), ("software", "軟體（推測）"),
+        ("action", "處置（NSA 步驟）")]
 
 
 COLS_EN = [("type", "Type"), ("target", "Target"), ("status", "Key exchange"), ("detail", "Default negotiation"),
-           ("hrr", "HRR behavior"), ("cert", "Certificate / host key"), ("non_cnsa", "Non-CNSA items"), ("software", "Software (guessed)")]
+           ("hrr", "HRR behavior"), ("cert", "Certificate / host key"), ("non_cnsa", "Non-CNSA items"), ("software", "Software (guessed)"),
+           ("action", "Action (NSA steps)")]
 
 
 def _cols(env, lang="zh"):
@@ -77,7 +92,7 @@ def _cols(env, lang="zh"):
     return cols
 
 
-TEXT_EN = {"kex": "Key exchange", "detail": "Default negotiation", "cert": "Certificate", "hostkey": "Host key",
+TEXT_EN = {"action": "Action (NSA steps)", "kex": "Key exchange", "detail": "Default negotiation", "cert": "Certificate", "hostkey": "Host key",
            "software": "Software", "non_cnsa": "Non-CNSA items", "rec": "Recommendation", "withheld": "Further recommendations not yet verified in the lab",
            "show": "use --include-unverified to show them"}
 
@@ -101,6 +116,8 @@ def text(env, lang="zh"):
                    f"\n  非 CNSA 項目：{row['non_cnsa']}")
         if row.get("cnsa2") not in (None, "-", ""):
             out.append(f"  CNSA 2.0：{row['cnsa2']}")
+        if row.get("action") not in (None, "-", ""):
+            out.append(f"  處置（NSA 步驟）：{row['action']}")
         for f in (r.get("verdict") or {}).get("findings", []):
             out.append(f"  - [{LEVEL.get(f['level'], f['level'])}] {f['msg']}")
         for rec in r.get("recommendations", []):
@@ -120,6 +137,8 @@ def _text_en(env):
                    f"\n  {t['non_cnsa']}: {row['non_cnsa']}")
         if row.get("cnsa2") not in (None, "-", ""):
             out.append(f"  CNSA 2.0: {row['cnsa2']}")
+        if row.get("action") not in (None, "-", ""):
+            out.append(f"  {t['action']}: {row['action']}")
         for f in (r.get("verdict") or {}).get("findings", []):
             out.append(f"  - [{_level(f, 'en')}] {_finding_msg(f, 'en')}")
         for rec in r.get("recommendations", []):
@@ -140,8 +159,29 @@ def to_csv(env, lang="zh"):
     return buf.getvalue()
 
 
+# 0.5.0 起在尾端加上追蹤欄位（NSA 六步指引第 1、4 步：排序、憑證到期與負責人、處置分類），舊欄位順序不變
 INV_COLS = ["target", "host", "port", "type", "scanned_at", "software", "protocol", "kex_negotiated", "pqc_kex",
-            "handshake_sig", "leaf_key", "leaf_class", "chain", "tls12_dhe", "ssh_hostkeys", "non_cnsa", "cnsa2"]
+            "handshake_sig", "leaf_key", "leaf_class", "chain", "tls12_dhe", "ssh_hostkeys", "non_cnsa", "cnsa2",
+            "leaf_issuer", "leaf_not_after", "days_left", "owner", "priority", "action", "nsa_steps"]
+
+
+def _not_after(s):
+    """OpenSSL 的 notAfter（例如 "Mar  5 12:00:00 2027 GMT"）轉成 UTC datetime；無法解析回 None。"""
+    try:
+        return dt.datetime.strptime(" ".join((s or "").split()), "%b %d %H:%M:%S %Y %Z").replace(tzinfo=dt.timezone.utc)
+    except ValueError:
+        return None
+
+
+def days_left(not_after, now):
+    end = _not_after(not_after)
+    try:
+        ref = dt.datetime.fromisoformat(now) if isinstance(now, str) else now
+    except ValueError:
+        ref = None
+    if not end or not ref:
+        return None
+    return (end - ref).days
 
 
 def inventory_rows(env, lang="zh"):
@@ -152,15 +192,21 @@ def inventory_rows(env, lang="zh"):
     for r in env["results"]:
         v = r.get("verdict") or {}
         inv = v.get("inventory") or {}
+        n = v.get("nsa") or {}
         row = {"target": r.get("label"), "host": r.get("host"), "port": r.get("port"), "type": r.get("type"),
                "scanned_at": env["generated_at"], "cnsa2": inv.get("cnsa2") or "",
-               "non_cnsa": sep.join(i18n.non_cnsa(r) if lang == "en" else inv.get("non_cnsa") or [])}
+               "non_cnsa": sep.join(i18n.non_cnsa(r) if lang == "en" else inv.get("non_cnsa") or []),
+               "owner": r.get("owner") or "", "priority": r.get("priority") or "",
+               "action": n.get("action") or "", "nsa_steps": " ".join(map(str, n.get("steps") or []))}
         if r.get("type") == "tls":
             leaf = inv.get("leaf") or {}
             row.update(software=(r.get("fingerprint") or {}).get("primary") or "", protocol=inv.get("protocol") or "",
                        kex_negotiated=inv.get("kex_negotiated") or "", pqc_kex=" ".join(inv.get("pqc_groups_accepted") or []),
                        handshake_sig=inv.get("handshake_sig") or "", leaf_key=leaf.get("desc", ""), leaf_class=leaf.get("class", ""),
-                       chain=sep.join(f"{c['cn']}={c['desc']}" for c in inv.get("chain") or []), tls12_dhe=inv.get("tls12_dhe") or "")
+                       chain=sep.join(f"{c['cn']}={c['desc']}" for c in inv.get("chain") or []), tls12_dhe=inv.get("tls12_dhe") or "",
+                       leaf_issuer=leaf.get("issuer") or "", leaf_not_after=leaf.get("not_after") or "")
+            left = days_left(leaf.get("not_after"), env["generated_at"])
+            row["days_left"] = "" if left is None else left
         elif r.get("type") == "ssh":
             row.update(software=r.get("banner") or "", protocol="SSH", kex_negotiated=inv.get("kex_negotiated") or "",
                        pqc_kex=" ".join(inv.get("pqc_kex_offered") or []), handshake_sig=r.get("host_key_alg") or "",
@@ -171,13 +217,62 @@ def inventory_rows(env, lang="zh"):
     return rows
 
 
-def to_inventory_csv(env, lang="zh"):
+def to_inventory_csv(env, lang="zh", only_action=None):
+    """only_action 指定時只輸出該處置分類的列（--mitigation 用 mitigate）。"""
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=INV_COLS, extrasaction="ignore")
     w.writeheader()
     for row in inventory_rows(env, lang):
+        if only_action and row.get("action") != only_action:
+            continue
         w.writerow(row)
     return buf.getvalue()
+
+
+def nsa_summary(env):
+    """依 NSA 六步整理：[(步驟, [目標, ...]), ...]，只列有目標的步驟。"""
+    out = []
+    for step in nsa.STEPS:
+        targets = [str(r.get("label")) for r in env["results"] if step in ((r.get("verdict") or {}).get("nsa") or {}).get("steps", [])]
+        if targets:
+            out.append((step, targets))
+    return out
+
+
+NSA_SECTION = {
+    "zh": {"title": "依 NSA 六步整理", "cols": ("步驟", "NSA 要求", "涉及目標"),
+           "note": "依 NSA〈Immediate Actions to Push Toward Post-Quantum〉的六個步驟整理高、中等級的項目。IPsec、Wi-Fi 與程式碼簽章不在掃描範圍；"
+                   "第 6 步的網路監控請用 passive 分析側錄。處置分類只依掃描看到的現象推斷，是否無法更新要由管理者確認。"},
+    "en": {"title": "By the NSA six steps", "cols": ("Step", "What the NSA asks", "Targets"),
+           "note": "High and medium items grouped by the six steps of the NSA guidance \"Immediate Actions to Push Toward Post-Quantum\". IPsec, Wi-Fi and code signing are outside the scan; "
+                   "for the network monitoring in step 6, analyze a capture with passive. The action is inferred only from what the scan sees; administrators decide whether a system really cannot be updated."},
+}
+
+
+def _nsa_md(env, lang):
+    rows = nsa_summary(env)
+    if not rows:
+        return []
+    t = NSA_SECTION[lang]
+    sep = ", " if lang == "en" else "、"
+    s = [f"## {t['title']}", "", "| " + " | ".join(t["cols"]) + " |", "|---|---|---|"]
+    for step, targets in rows:
+        s.append(f"| {step} {nsa.step_name(step, lang)} | {nsa.ASK[lang][step]} | {sep.join(targets).replace('|', '/')} |")
+    return s + ["", t["note"], ""]
+
+
+def _nsa_html(env, lang):
+    rows = nsa_summary(env)
+    if not rows:
+        return []
+    e = html.escape
+    t = NSA_SECTION[lang]
+    sep = ", " if lang == "en" else "、"
+    s = [f"<h2>{t['title']}</h2><div class='tw'><table><tr>" + "".join(f"<th>{c}</th>" for c in t["cols"]) + "</tr>"]
+    for step, targets in rows:
+        s.append(f"<tr><td>{step} {e(nsa.step_name(step, lang))}</td><td>{e(nsa.ASK[lang][step])}</td><td>{e(sep.join(targets))}</td></tr>")
+    s.append(f"</table></div><p class='mut'>{e(t['note'])}</p>")
+    return s
 
 
 MD_EN = {"unverified": " (not verified in the lab)", "requires": "Requires", "note": "Note", "verify": "Verify",
@@ -229,6 +324,7 @@ def markdown(env, lang="zh"):
         row = _row(r)
         s.append("| " + " | ".join(str(row[k]).replace("|", "/") for k, _ in _cols(env)) + " |")
     s.append("")
+    s += _nsa_md(env, "zh")
     for r in env["results"]:
         v = r.get("verdict") or {}
         if not v.get("findings") and not r.get("recommendations"):
@@ -250,6 +346,7 @@ def _markdown_en(env):
         row = _row(r, "en")
         s.append("| " + " | ".join(str(row[k]).replace("|", "/") for k, _ in cols) + " |")
     s.append("")
+    s += _nsa_md(env, "en")
     for r in env["results"]:
         v = r.get("verdict") or {}
         if not v.get("findings") and not r.get("recommendations"):
@@ -303,6 +400,7 @@ def html_report(env, lang="zh"):
         row = _row(r, lang)
         s.append("<tr>" + "".join(f"<td class='{_cls(r) if k == 'status' else ''}'>{e(str(row[k]))}</td>" for k, _ in cols) + "</tr>")
     s.append("</table></div>")
+    s += _nsa_html(env, lang)
     for r in env["results"]:
         v = r.get("verdict") or {}
         if not v.get("findings") and not r.get("recommendations"):

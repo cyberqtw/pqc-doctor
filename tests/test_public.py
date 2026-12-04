@@ -333,6 +333,12 @@ class LangTests(HTTPTests):
         self.assertIn('data-language="zh-tw"', body)
         st, body, _ = self.req("GET", "/pqc/?lang=en", headers={"Accept-Language": "zh-TW"})
         self.assertIn('<html lang="en">', body)
+        self.assertIn('href="https://cyberqtw.github.io/pqc-doctor/en/mcp.html"><b>MCP server', body)
+        self.assertIn("5 to 11 TLS handshakes", body)
+        st, body, _ = self.req("GET", "/pqc/?lang=zh")
+        self.assertIn('href="https://cyberqtw.github.io/pqc-doctor/mcp.html"><b>MCP 伺服器', body)
+        self.assertEqual(body.split('<div class="more">')[1].split("</div>")[0].count("<a "), 3)
+        self.assertIn("5 到 11 次 TLS 握手", body)
         for lang in ("zh", "en"):
             st, body, _ = self.req("GET", f"/pqc/terms?lang={lang}")
             self.assertEqual(st, 200)

@@ -289,8 +289,9 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <div><h3>憑證與盤點</h3><p>葉憑證與憑證鏈的演算法，依 NSA 2026-12 公告分類為後量子、CNSA 1.0 過渡或非 CNSA。</p></div>
 <div><h3>修補建議</h3><p>推測伺服器軟體（nginx、Apache、HAProxy、Caddy、Node.js、Java 等），只給 lab 實測過的設定。</p></div></div>
 <div class="more"><a href="{repo}"><b>開源 CLI →</b><span>要掃描內部主機、IP、SSH 或大量目標，請使用開源 CLI（GitHub）。</span></a>
+<a href="{pages}mcp.html"><b>MCP 伺服器 →</b><span>讓 Claude 等 AI 代理人在你的環境直接掃描 TLS 與 SSH，並查詢修補步驟。</span></a>
 <a href="{pages}"><b>專案網站 →</b><span>修補知識庫、報告檢視器與實測教學。</span></a></div>
-<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>""",
+<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 11 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>""",
 "en": """<section class="hero"><h1>Is your website post-quantum ready?</h1>
 <p class="lead">Checks whether a website's TLS supports post-quantum key exchange (ML-KEM), and gives lab-tested remediation advice for the server software. Only port 443 of a domain name can be checked. Please only check websites you are authorized to test.</p></section>
 <div class="panel"><form action="{base}/scan" method="post" data-pqc><input type="hidden" name="lang" value="en">
@@ -301,14 +302,15 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <div><h3>Certificates and inventory</h3><p>Algorithms of the leaf and chain certificates, classified as post-quantum, CNSA 1.0 transitional or non-CNSA per the NSA December 2026 advisory.</p></div>
 <div><h3>Remediation</h3><p>Guesses the server software (nginx, Apache, HAProxy, Caddy, Node.js, Java and more) and only gives settings verified in the lab.</p></div></div>
 <div class="more"><a href="{repo}"><b>Open-source CLI →</b><span>To scan internal hosts, IP addresses, SSH or many targets, use the open-source CLI (GitHub).</span></a>
+<a href="{pages}mcp.html"><b>MCP server →</b><span>Let AI agents such as Claude scan TLS and SSH in your own environment and look up remediation steps.</span></a>
 <a href="{pages}"><b>Project site →</b><span>Remediation knowledge base, report viewer and field test guide.</span></a></div>
-<p class="mut">Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>"""}
+<p class="mut">Each check performs 5 to 11 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>"""}
 
 # 聯絡信箱包在 email_off 註解裡：Cloudflare 的 Email Obfuscation 會改寫信箱，解碼腳本又會被本頁 CSP 擋下
 TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>使用條款與隱私說明</h1>
 <h2>用途與限制</h2><ul>
 <li>本服務檢查網站的 TLS 是否支援後量子金鑰交換，並提供修補建議。請只檢測你擁有或已獲授權檢測的網站。</li>
-<li>每次檢測對該網域的 443 埠進行 5 到 7 次 TLS 握手並讀取 HTTP 回應標頭（User-Agent 標示為 pqc-doctor），不送出其他資料、不嘗試登入。</li>
+<li>每次檢測對該網域的 443 埠進行 5 到 11 次 TLS 握手並讀取 HTTP 回應標頭（User-Agent 標示為 pqc-doctor），不送出其他資料、不嘗試登入。</li>
 <li>每個來源每 10 分鐘最多 {ip10} 次、每天最多 {ipday} 次（讀取快取結果與查不到位址的網域不計）；同一網域每天最多實際檢測 {tday} 次，結果快取 15 分鐘。</li>
 <li>檢測結果只顯示給提出請求的人，本服務不公開任何檢測紀錄。</li>
 <li>結果代表檢測當下、從本服務位置看到的狀態，僅供參考。</li></ul>
@@ -320,7 +322,7 @@ TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>�
 "en": """<p class="back"><a href="{base}/?lang=en">Back</a></p><h1>Terms of use and privacy notice</h1>
 <h2>Purpose and limits</h2><ul>
 <li>This service checks whether a website's TLS supports post-quantum key exchange and gives remediation advice. Only check websites you own or are authorized to test.</li>
-<li>Each check performs 5 to 7 TLS handshakes with port 443 of the domain and reads the HTTP response headers (User-Agent identifies as pqc-doctor). Nothing else is sent and no login is attempted.</li>
+<li>Each check performs 5 to 11 TLS handshakes with port 443 of the domain and reads the HTTP response headers (User-Agent identifies as pqc-doctor). Nothing else is sent and no login is attempted.</li>
 <li>Each source may run at most {ip10} checks per 10 minutes and {ipday} per day (cached results and domains that cannot be resolved do not count); each domain is actually scanned at most {tday} times per day, and results are cached for 15 minutes.</li>
 <li>Results are shown only to the person who requested them. This service does not publish any scan records.</li>
 <li>Results reflect what was seen at scan time from this service's location and are for reference only.</li></ul>

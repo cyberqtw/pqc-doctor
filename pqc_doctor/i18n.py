@@ -116,7 +116,18 @@ FINDING = {
                             + " OpenSSH 10.6 supports ssh-mldsa44-ed25519 host keys (hybrid ML-DSA-44 and Ed25519); add one first and keep the old keys for older clients.",
     "cnsa2_ssh_kex": "CNSA 2.0 requires ML-KEM-1024 (mlkem1024nistp384-sha384), which the server does not offer. OpenSSH 10.6 does not have this algorithm yet either.",
     "cnsa2_ssh_hostkey": "{hostkeys} is ML-DSA-44; CNSA 2.0 requires ML-DSA-87.",
+    "cnsa_weak_ec": "The handshake still works when only X25519 and P-256 are offered (negotiated {group}). Neither CNSA 1.0 nor CNSA 2.0 approves X25519 or curves other than P-384 and P-521, "
+                    "and the NSA six-step guidance asks national security systems to remove weaker curves. Public websites can keep them for clients that do not support ML-KEM yet.",
+    "cnsa_ffdhe": "TLS 1.3 still accepts the finite-field DH group {group}, a deprecated Diffie-Hellman option. In the lab, nginx using the OpenSSL 3.5 default groups accepts it; "
+                  "configuring the group list explicitly removes it.",
+    "cnsa_tls12": "TLS 1.2 still accepts cipher suites outside CNSA 1.0 (negotiated {cipher}). The NSA six-step guidance accepts TLS 1.2 as a fallback only with CNSA 1.0 algorithms "
+                  "(ECDHE P-384 or DHE 3072 and above, with AES-256-GCM-SHA384).",
+    "legacy_proto": "The server still accepts {proto}. TLS 1.0 and 1.1 are long deprecated; enable only TLS 1.2 and 1.3.",
 }
+
+# 弱選項在盤點表的英文寫法（中文在 verdict.WEAK_ZH）
+WEAK = {"ec": "TLS 1.3 accepts {} (curve not approved by CNSA)", "ffdhe": "TLS 1.3 accepts {} (deprecated Diffie-Hellman group)",
+        "tls12": "TLS 1.2 accepts {} (cipher suite outside CNSA 1.0)", "legacy": "Accepts {} (deprecated protocol version)"}
 
 NSA_FOOTER = ("Non-CNSA means an algorithm approved by neither CNSA 1.0 nor CNSA 2.0. The NSA advisory of 2026-12-02, "
               "\"Immediate Actions to Push Toward Post-Quantum\", asks organizations to inventory such items, naming DSA, elliptic curves other than P-384 and P-521, "
@@ -175,6 +186,7 @@ def non_cnsa(r):
                 out.append(f"TLS 1.2 DHE {bits} bits (deprecated Diffie-Hellman group)")
             elif not bits or bits < 3072:
                 out.append(f"TLS 1.2 DHE {dhe} (deprecated Diffie-Hellman group)")
+        out += [WEAK[k].format(x) for k, x in inv.get("weak_accepted") or [] if k in WEAK]
         return out
     if r.get("type") == "ssh":
         if v.get("kex") == "no_pqc":

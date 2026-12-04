@@ -50,6 +50,8 @@ def recommend_tls(verdict, fp, include_unverified=False):
     cn = verdict.get("cnsa2")
     if cn and not cn.get("kex"):
         recs += match(ids, "tls-cnsa2")
+    if cn and cn.get("weak_accepted"):
+        recs += match(ids, "tls-cnsa-strict")
     return _filter(recs, include_unverified)
 
 

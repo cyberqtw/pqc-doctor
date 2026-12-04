@@ -1,5 +1,5 @@
 name: pqc-doctor
-description: Check TLS, STARTTLS and SSH endpoints for post-quantum (ML-KEM) key exchange and fail the job on chosen conditions
+description: Scan TLS, STARTTLS, SSH and IKEv2 for post-quantum (ML-KEM) key exchange; fail CI on chosen conditions or regressions
 author: cyberqtw
 branding:
   icon: shield
@@ -7,7 +7,8 @@ branding:
 inputs:
   args:
     description: >-
-      pqc-doctor arguments, for example "scan example.com smtp://mx.example.com --fail-on no-mlkem --html report.html".
+      pqc-doctor arguments, for example "scan example.com smtp://mx.example.com --fail-on no-mlkem --html report.html",
+      "ssh git.example.com", "ike vpn.example.com", or "diff /work/last.json now.json --fail-on regressed".
       Split on whitespace (no quoting). Relative output paths land in output-dir; the repository is mounted read-only at /work,
       so a target list in the repository is "-f /work/targets.txt".
     required: true
@@ -16,7 +17,7 @@ inputs:
     default: pqc-doctor-out
   image:
     description: Container image to run
-    default: ghcr.io/cyberqtw/pqc-doctor:0.6.0
+    default: ghcr.io/cyberqtw/pqc-doctor:0.6.1
 runs:
   using: composite
   steps:

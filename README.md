@@ -105,7 +105,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cyberqtw/pqc-doctor@v0.6.0
+      - uses: cyberqtw/pqc-doctor@v0.6.1
         with:
           args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
       - uses: actions/upload-artifact@v4

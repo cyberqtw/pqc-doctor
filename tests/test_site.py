@@ -104,6 +104,18 @@ class T(unittest.TestCase):
                 self.assertIn("href='guidance.html'", nav)
                 self.assertIn("href='mcp.html'", nav)
 
+    def test_header_logo(self):
+        """專案網站與線上版共用深色頁首；logo 是專案自己的 SVG，不含品牌素材。"""
+        self.assertTrue((self.dest / "logo.svg").is_file())
+        self.assertNotIn("CyberQ", (self.dest / "logo.svg").read_text())
+        for path, asset in (("index.html", ""), ("remedies/nginx.html", "../"), ("en/mcp.html", "../"), ("en/remedies/nginx.html", "../../")):
+            p = (self.dest / path).read_text()
+            self.assertIn(f"<header class='top'><div class='wrap'><a class='brand'", p)
+            self.assertIn(f"<img src='{asset}logo.svg'", p)
+            self.assertIn(f"<link rel='icon' href='{asset}logo.svg'", p)
+        self.assertIn("href='mcp.html' aria-current='page'", (self.dest / "mcp.html").read_text())
+        self.assertIn(".top{background:#0b0f14", (self.dest / "site.css").read_text())
+
     def test_viewer_has_no_html_sinks(self):
         js = (ROOT / "site" / "viewer.js").read_text()
         for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write", "eval(", "fetch(", "XMLHttpRequest"):

@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="pqc-doctor">
+  <rect width="64" height="64" rx="14" fill="#0b0f14"/>
+  <path d="M32 8 L51 15 V30 C51 42.5 43.2 51.6 32 56 C20.8 51.6 13 42.5 13 30 V15 Z" fill="none" stroke="#22b8d8" stroke-width="3.5" stroke-linejoin="round"/>
+  <g stroke="#22b8d8" stroke-width="1.6" opacity=".55">
+    <path d="M22 22 L42 22 M22 42 L42 42 M22 22 L22 42 M42 22 L42 42"/>
+  </g>
+  <g fill="#22b8d8">
+    <circle cx="22" cy="22" r="2.6"/><circle cx="42" cy="22" r="2.6"/>
+    <circle cx="22" cy="42" r="2.6"/><circle cx="42" cy="42" r="2.6"/>
+  </g>
+  <path d="M28.5 23.5 H35.5 V28.5 H40.5 V35.5 H35.5 V40.5 H28.5 V35.5 H23.5 V28.5 H28.5 Z" fill="#ffffff"/>
+</svg>

@@ -17,7 +17,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from pqc_doctor import __version__, i18n, nsa, remedies, report  # noqa: E402
+from pqc_doctor import __version__, i18n, nsa, remedies, report, web  # noqa: E402
 
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = "https://github.com/cyberqtw/pqc-doctor"
@@ -32,10 +32,8 @@ PROTOCOLS = {"zh": [("tls", "TLS：支援 ML-KEM"), ("tls-cnsa2", "TLS：CNSA 2.
                     ("tls-cnsa-strict", "TLS: remove weaker options (national security systems)"),
                     ("ssh", "SSH: key exchange"), ("ssh-hostkey", "SSH: host keys")]}
 ROOT_DOCS = ROOT / "docs" / "readme"
-EXTRA_CSS = """
-nav{display:flex;flex-wrap:wrap;gap:16px;margin:0 0 20px;font-size:.95rem}
-a{color:inherit}nav a{text-decoration:none;border-bottom:1px solid var(--line)}
-footer{margin-top:40px;border-top:1px solid var(--line);padding-top:12px}
+EXTRA_CSS = web.HEADER_CSS + """
+.top nav a[aria-current]{color:#fff;font-weight:600}
 .drop{border:2px dashed var(--line);border-radius:8px;padding:24px;text-align:center;margin:16px 0}
 .drop.over{border-color:var(--ok)}
 .err{color:var(--hi)}
@@ -47,7 +45,6 @@ figcaption{color:var(--mut);font-size:.85rem;margin-top:6px}
 .toc{display:block;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 16px;margin:16px 0}
 .toc ol{margin:6px 0 0;padding-left:20px}.toc a{border:0}
 h2[id]{scroll-margin-top:12px}.embed{color:var(--mut)}
-nav .lang{margin-left:auto}
 """
 
 e = html.escape
@@ -70,17 +67,23 @@ def page(title, body, path, lang="zh", scripts=()):
     asset = "../" * (depth + (1 if lang == "en" else 0))  # 到共用檔案（根目錄）
     other = (asset + path) if lang == "en" else (up + "en/" + path)
     js = "".join(f"<script src='{asset}{s}'></script>" for s in scripts)
+    links = [("remedies/index.html", t["kb"]), ("viewer.html", t["viewer"]), ("tutorial.html", t["tutorial"]),
+             ("guidance.html", t["guidance"]), ("mcp.html", t["mcp"])]
+    cur = "remedies/index.html" if path.startswith("remedies/") else path
+    cur_attr = " aria-current='page'"
+    nav = "".join(f"<a href='{up}{href}'{cur_attr if href == cur else ''}>{label}</a>" for href, label in links)
     return (f"<!doctype html><html lang='{t['hl']}'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<meta http-equiv='Content-Security-Policy' content=\"{CSP}\">"
             f"<meta name='referrer' content='no-referrer'>"
-            f"<title>{e(title)}{t['sep']}pqc-doctor</title><link rel='stylesheet' href='{asset}site.css'>{js}</head><body>"
-            f"<nav><a href='{up}index.html'>pqc-doctor</a><a href='{up}remedies/index.html'>{t['kb']}</a>"
-            f"<a href='{up}viewer.html'>{t['viewer']}</a><a href='{up}tutorial.html'>{t['tutorial']}</a>"
-            f"<a href='{up}guidance.html'>{t['guidance']}</a><a href='{up}mcp.html'>{t['mcp']}</a>"
-            f"<a href='{ONLINE}'>{t['online']}</a><a href='{REPO}'>GitHub</a>"
-            f"<a class='lang' href='{other}' lang='{t['switch_hl']}'>{t['switch']}</a></nav>"
-            f"{body}<footer class='mut'>pqc-doctor {e(__version__)}{t['sep']}Apache-2.0{t['sep']}{t['foot']}</footer></body></html>")
+            f"<title>{e(title)}{t['sep']}pqc-doctor</title><link rel='icon' href='{asset}logo.svg' type='image/svg+xml'>"
+            f"<link rel='stylesheet' href='{asset}site.css'>{js}</head><body>"
+            f"<header class='top'><div class='wrap'><a class='brand' href='{up}index.html'>"
+            f"<img src='{asset}logo.svg' alt='' width='40' height='40'><span>pqc-doctor</span></a>"
+            f"<nav>{nav}<a href='{ONLINE}'>{t['online']}</a><a href='{REPO}'>GitHub</a>"
+            f"<a class='lang' href='{other}' lang='{t['switch_hl']}'>{t['switch']}</a></nav></div></header>"
+            f"<main class='wrap'>{body}</main>"
+            f"<footer class='site'><div class='wrap'>pqc-doctor {e(__version__)}{t['sep']}Apache-2.0{t['sep']}{t['foot']}</div></footer></body></html>")
 
 
 QUICK = """<pre>docker pull {image}:latest
@@ -261,6 +264,7 @@ def build(dest):
         (dest / name).write_text(content, encoding="utf-8")
     (dest / "site.css").write_text(report.CSS + EXTRA_CSS, encoding="utf-8")
     shutil.copy(HERE / "viewer.js", dest / "viewer.js")
+    shutil.copy(HERE / "logo.svg", dest / "logo.svg")
     shutil.copytree(HERE / "tutorial" / "shots", dest / "shots")
     for f in ROOT_DOCS.glob("*.webp"):  # README 的英文截圖，英文教學頁也用
         shutil.copy(f, dest / "shots" / f.name)

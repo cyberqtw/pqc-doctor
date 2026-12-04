@@ -228,8 +228,8 @@ INTERNAL_MSG = {
            "err_title": "Cannot check", "back": "Back", "again": "Check another target"},
 }
 
-# 公開模式版面：深色頁首（配合 logo 的深底青色）、內容區、頁尾。沿用 report.CSS 的色彩變數。
-PUBLIC_CSS = """
+# 深色頁首、內容區、頁尾：公開模式與專案網站（site/build.py）共用。沿用 report.CSS 的色彩變數。
+HEADER_CSS = """
 body{max-width:none;padding:0;margin:0}.wrap{max-width:1100px;margin:0 auto;padding-left:16px;padding-right:16px}
 a{color:inherit}
 .top{background:#0b0f14;border-bottom:2px solid #22b8d8;color:#e6edf3}
@@ -237,9 +237,16 @@ a{color:inherit}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#fff;font-weight:700;font-size:1.15rem}
 .brand img{width:40px;height:40px;border-radius:8px;display:block}
 .by{color:#9fb3c8;font-size:.85rem;text-decoration:none}.by:hover{color:#fff}
-.top nav{margin-left:auto;display:flex;align-items:center;gap:14px;font-size:.9rem}
+.top nav{margin-left:auto;display:flex;align-items:center;flex-wrap:wrap;gap:6px 14px;font-size:.9rem}
 .top nav a{color:#bfe6f2;text-decoration:none}.top nav a:hover{color:#fff;text-decoration:underline}.top nav b{color:#fff;font-weight:600}
 main.wrap{padding-top:24px;padding-bottom:8px}
+footer.site{border-top:1px solid var(--line);margin-top:32px;padding-top:14px;padding-bottom:24px;color:var(--mut);font-size:.85rem}
+footer.site a{color:var(--fg)}
+@media (max-width:600px){.top nav{margin-left:0;width:100%}}
+"""
+
+# 公開模式另外的版面：表單、說明欄、卡片。
+PUBLIC_CSS = HEADER_CSS + """
 .hero h1{font-size:1.75rem;margin:0 0 8px}.lead{font-size:1rem;margin:0 0 4px}
 .panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin:20px 0}
 .panel form{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0}
@@ -256,9 +263,7 @@ button:disabled,button:disabled:hover{background:#64748b;border-color:#64748b;cu
 .more a:hover{border-color:#22b8d8}.more b{display:block;font-size:1.05rem;color:#0e7490;margin-bottom:4px}
 @media (prefers-color-scheme:dark){.more b{color:#5fd4ee}}.more span{display:block;font-size:.95rem;color:var(--fg)}
 .back{margin:0 0 12px}
-footer.site{border-top:1px solid var(--line);margin-top:32px;padding-top:14px;padding-bottom:24px;color:var(--mut);font-size:.85rem}
-footer.site a{color:var(--fg)}
-@media (max-width:600px){.hero h1{font-size:1.4rem}.top nav{margin-left:0;width:100%}button{width:100%}}
+@media (max-width:600px){.hero h1{font-size:1.4rem}button{width:100%}}
 """
 
 TXT = {

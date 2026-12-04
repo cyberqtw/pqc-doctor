@@ -40,6 +40,8 @@
 | `scan` | TLS 五種模式握手：預設、只給 ML-KEM、只給傳統群組、HRR 測試（`X25519MLKEM768:*X25519`）、TLS 1.2 有限體 DHE。判定金鑰交換、協定底線、憑證三軸，憑證鏈逐張分類，並對應 NSA 六步給出處置分類（`verdict.nsa`）。0.5.1 起也檢測 STARTTLS 服務：`smtp://`、`submission://`、`imap://`、`pop3://`、`ftp://`、`ldap://`、`postgres://`、`mysql://`、`xmpp://` 前綴，或埠號 25、587、143、110、21、389、5432、3306、5222（可用 `--starttls` 指定）；郵件與 FTP 伺服器軟體由明文歡迎訊息辨識 |
 | `ssh` | 讀取伺服器 KEXINIT 的金鑰交換與主機金鑰清單，判定 mlkem768x25519（FIPS 203）、sntrup761（非 NIST）或無 PQC，以及是否提供 ML-DSA 主機金鑰。不登入 |
 | `--inventory` | NSA 盤點格式 CSV：協商群組、交握簽章、葉憑證與上層憑證金鑰、TLS 1.2 DHE、SSH 主機金鑰、非 CNSA 項目；0.5.0 起另有 `leaf_issuer`、`leaf_not_after`、`days_left`、`owner`、`priority`、`action`、`nsa_steps`（加在尾端，原有欄位不變） |
+| `--cbom` | 0.5.2 起，輸出 CycloneDX 1.6 CBOM（JSON）：每個目標一個 protocol 元件（TLS、SSH），指向它協商或接受的群組、簽章演算法與加密套件，憑證鏈輸出 certificate 與 public-key 元件；pqc-doctor 的判定放在 `pqc-doctor:` 開頭的 properties。已用 CycloneDX 1.6 官方 JSON Schema 驗證。只看得到網路端，函式庫版本、執行環境、金鑰存放位置不填 |
+| `--moda` | 0.5.2 起，依數位產業署《後量子密碼遷移指引》（1.00 版，2025 年 4 月）說明安排欄位的加密資產清單，CSV 含 Excel 用的 BOM：掃描欄位，加上盤點範圍、供應商、應用場景、資料類型、依賴關係（目標清單行尾 `vendor=`、`scenario=`、`depends=`）與四級安全等級；資料位置、機密性、價值、分級、風險評估留空給組織填寫 |
 | `--fail-on` | 0.5.1 起，給 CI 與排程用的閘門：`no-mlkem`、`high`、`medium`、`non-cnsa`、`cnsa2`、`mitigate`、`unreachable`、`cert-days=N`（逗號分隔）。任一目標符合就在寫完報告後以結束碼 3 結束，JSON 多一個 `gate` 欄位。另附 GitHub Action（`action.yml`） |
 | `--mitigation` | 同一格式，只輸出處置分類為 `mitigate` 的列（RSA 或 DH 低於 2048 位元、TLS 1.2 以下、SSH 只有 ssh-rsa／ssh-dss 主機金鑰） |
 | `--profile cnsa2` | 額外檢查 CNSA 2.0：只給 SecP384r1MLKEM1024／MLKEM1024 能否握手、TLS 1.3 AES-256、ML-DSA-87 憑證。0.5.0 起加查 NSA 六步第 2 步：伺服器是否仍接受只給 X25519／P-256、ffdhe2048、非 CNSA 1.0 的 TLS 1.2 套件或 TLS 1.0／1.1（共 11 次握手） |
@@ -67,6 +69,7 @@ docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --mitig
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # 加做 CNSA 2.0
 docker run --rm pqc-doctor:dev scan smtp://mx.example.com imap://mail.example.com mail.example.com:993   # STARTTLS 與郵件埠
 docker run --rm pqc-doctor:dev scan -f /out/targets.txt --fail-on no-mlkem,cert-days=30   # 任一目標符合就以結束碼 3 結束
+docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --cbom /out/cbom.json --moda /out/moda.csv   # CycloneDX CBOM、數產署格式清單
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm pqc-doctor:dev --lang zh scan example.com                    # 繁體中文輸出（容器預設英文）
 docker run --rm -v $PWD/cap:/cap pqc-doctor:dev --lang zh passive --pcap /cap/traffic.pcapng
@@ -96,7 +99,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cyberqtw/pqc-doctor@v0.5.1
+      - uses: cyberqtw/pqc-doctor@v0.5.2
         with:
           args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
       - uses: actions/upload-artifact@v4
@@ -204,7 +207,7 @@ python3 -m unittest discover -s tests       # 單元測試（含 1123 被動側�
 
 ## 範圍外
 
-主動掃描的 QUIC（HTTP/3；被動分析看得到 QUIC 的 ClientHello）、IPsec、Wi-Fi、資料庫與應用層加密、根憑證庫與私有 CA 階層（只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內密碼學用法（可搭配 CycloneDX CBOM）。
+主動掃描的 QUIC（HTTP/3；被動分析看得到 QUIC 的 ClientHello）、IPsec、Wi-Fi、資料庫與應用層加密、根憑證庫與私有 CA 階層（只看伺服器送出的憑證鏈）、韌體與程式碼簽章、程式碼內密碼學用法（可把 `--cbom` 與程式碼掃描工具產生的 CBOM 合併）。
 
 ## 已知環境陷阱
 

@@ -9,7 +9,7 @@ import os
 import re
 import sys
 
-from . import gate, i18n, passive, probe_tls, remedies, report, scan
+from . import cbom, gate, i18n, moda, passive, probe_tls, remedies, report, scan
 
 
 # 說明與訊息。key 對應 argparse help 或 sys.exit／stderr 訊息
@@ -43,6 +43,8 @@ MSG = {
         "brand_name": "營運者名稱，顯示在頁首與頁尾", "brand_url": "營運者網站，頁首與頁尾連結",
         "brand_dir": "品牌素材目錄：logo.(png|jpg|webp) 顯示在頁首與當 favicon，og.png（1200×630）當社群預覽圖",
         "mcp": "以 stdio 啟動 MCP 伺服器",
+        "cbom": "輸出 CycloneDX 1.6 CBOM（JSON）：協定、演算法、憑證與公鑰元件，判定結果放在 pqc-doctor: 開頭的 properties",
+        "moda": "輸出數產署《後量子密碼遷移指引》格式的加密資產清單（CSV，含 Excel 用的 BOM）；資料位置、機密性等欄位留給組織填寫",
         "fail_on": "閘門條件，逗號分隔：no-mlkem、high、medium、non-cnsa、cnsa2、mitigate、unreachable、cert-days=N；任一目標符合就以結束碼 3 結束",
         "starttls": "STARTTLS 協定：auto（預設，依 smtp://、imap:// 等前綴或埠號 25、587、143、110、21、389、5432、3306、5222 判斷）、none，或 " + "、".join(scan.STARTTLS),
         "wrote": "已寫入 {path}", "no_targets": "沒有目標", "verified": "已驗證", "unverified_tag": "未驗證",
@@ -82,6 +84,8 @@ MSG = {
         "brand_name": "operator name, shown in the header and footer", "brand_url": "operator website, linked from the header and footer",
         "brand_dir": "brand asset directory: logo.(png|jpg|webp) for the header and favicon, og.png (1200x630) for social previews",
         "mcp": "start the MCP server on stdio",
+        "cbom": "write a CycloneDX 1.6 CBOM (JSON): protocol, algorithm, certificate and public key components, with the verdicts in properties named pqc-doctor:*",
+        "moda": "write a cryptographic inventory in the layout of Taiwan's MODA post-quantum migration guideline (CSV with a BOM for Excel); data location, confidentiality and similar columns are left for the organization",
         "fail_on": "gate conditions, comma separated: no-mlkem, high, medium, non-cnsa, cnsa2, mitigate, unreachable, cert-days=N; exits with code 3 if any target matches",
         "starttls": "STARTTLS protocol: auto (default; decided by prefixes such as smtp:// and imap:// or by ports 25, 587, 143, 110, 21, 389, 5432, 3306, 5222), none, or one of " + ", ".join(scan.STARTTLS),
         "wrote": "wrote {path}", "no_targets": "no targets", "verified": "verified", "unverified_tag": "unverified",
@@ -175,10 +179,13 @@ def _emit(env, args):
     for attr, fn in (("json", lambda e: json.dumps(e, ensure_ascii=False, indent=2)),
                      ("md", lambda e: report.markdown(e, lang)), ("html", lambda e: report.html_report(e, lang)),
                      ("csv", lambda e: report.to_csv(e, lang)), ("inventory", lambda e: report.to_inventory_csv(e, lang)),
-                     ("mitigation", lambda e: report.to_inventory_csv(e, lang, only_action="mitigate"))):
+                     ("mitigation", lambda e: report.to_inventory_csv(e, lang, only_action="mitigate")),
+                     ("cbom", cbom.to_json), ("moda", lambda e: moda.to_csv(e, lang))):
         path = getattr(args, attr, None)
         if path:
             data = fn(env)
+            if attr == "moda" and path != "-":
+                data = "\ufeff" + data  # Excel 才會用 UTF-8 開啟
             if path == "-":
                 sys.stdout.write(data + "\n")
                 wrote = True
@@ -291,6 +298,8 @@ def main(argv=None):
         p.add_argument("--html", metavar="PATH", help=m["html"]); p.add_argument("--csv", metavar="PATH", help=m["csv"])
         p.add_argument("--inventory", metavar="PATH", help=m["inventory"])
         p.add_argument("--mitigation", metavar="PATH", help=m["mitigation"])
+        p.add_argument("--cbom", metavar="PATH", help=m["cbom"])
+        p.add_argument("--moda", metavar="PATH", help=m["moda"])
         p.add_argument("--profile", choices=scan.PROFILES, help=m["profile"])
         p.add_argument("--include-unverified", action="store_true", help=m["unverified"])
         p.add_argument("--workers", type=int, default=6, help=m["workers"])

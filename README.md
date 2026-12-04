@@ -42,6 +42,8 @@ Suggested order: run `--inventory` over your public services and internal admin 
 | `scan` | TLS handshakes in five modes: default, ML-KEM only, classical groups only, an HRR test (`X25519MLKEM768:*X25519`) and TLS 1.2 finite-field DHE. Judges key exchange, protocol floor and certificate, classifies every certificate in the chain, and maps the findings to the NSA six steps with an action (`verdict.nsa`). From 0.5.1 it also checks STARTTLS services: `smtp://`, `submission://`, `imap://`, `pop3://`, `ftp://`, `ldap://`, `postgres://`, `mysql://`, `xmpp://` prefixes, or ports 25, 587, 143, 110, 21, 389, 5432, 3306 and 5222 (`--starttls` overrides); mail and FTP server software is read from the plaintext greeting |
 | `ssh` | Reads the key exchange and host key lists from the server's KEXINIT and judges mlkem768x25519 (FIPS 203), sntrup761 (not NIST) or no PQC, and whether an ML-DSA host key is offered. Never logs in |
 | `--inventory` | CSV in the NSA inventory format: negotiated group, handshake signature, leaf and upper certificate keys, TLS 1.2 DHE, SSH host keys, non-CNSA items; from 0.5.0 also `leaf_issuer`, `leaf_not_after`, `days_left`, `owner`, `priority`, `action` and `nsa_steps` (appended at the end, earlier columns unchanged) |
+| `--cbom` | From 0.5.2, a CycloneDX 1.6 CBOM (JSON): one protocol component per target (TLS, SSH) pointing to the groups, signature algorithms and cipher suites it negotiates or accepts, plus certificate and public key components for the chain; pqc-doctor's verdicts are in properties named `pqc-doctor:*`. Validated against the official CycloneDX 1.6 JSON schema. Only the network side is visible: library versions, execution environments and key storage are not filled in |
+| `--moda` | From 0.5.2, a cryptographic inventory laid out after Taiwan's MODA *Post-Quantum Cryptography Migration Guideline* (v1.00, April 2025), CSV with a BOM for Excel: the scanned fields plus scope, vendor, use scenario, data type and dependencies (from `vendor=`, `scenario=`, `depends=` at the end of a target-list line) and a four-level security grade; data location, confidentiality, value, classification and risk assessment are left blank for the organization |
 | `--fail-on` | From 0.5.1, a pass/fail gate for CI and scheduled jobs: `no-mlkem`, `high`, `medium`, `non-cnsa`, `cnsa2`, `mitigate`, `unreachable`, `cert-days=N` (comma separated). If any target matches, the command exits with code 3 after writing its reports, and the JSON gets a `gate` field. A GitHub Action (`action.yml`) wraps it |
 | `--mitigation` | The same CSV with only the rows whose action is `mitigate` (RSA or DH below 2048 bits, TLS below 1.2, SSH with only ssh-rsa/ssh-dss host keys) |
 | `--profile cnsa2` | Extra CNSA 2.0 checks: whether a handshake succeeds offering only SecP384r1MLKEM1024 / MLKEM1024, TLS 1.3 AES-256, ML-DSA-87 certificate. From 0.5.0 also step 2 of the NSA six steps: whether the server still accepts only X25519/P-256, ffdhe2048, TLS 1.2 suites outside CNSA 1.0, or TLS 1.0/1.1 (11 handshakes in total) |
@@ -69,6 +71,7 @@ docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --mitig
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # also check CNSA 2.0
 docker run --rm pqc-doctor:dev scan smtp://mx.example.com imap://mail.example.com mail.example.com:993   # STARTTLS and mail ports
 docker run --rm pqc-doctor:dev scan -f /out/targets.txt --fail-on no-mlkem,cert-days=30   # exit code 3 if any target matches
+docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --cbom /out/cbom.json --moda /out/moda.csv   # CycloneDX CBOM, MODA inventory
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm pqc-doctor:dev --lang zh scan example.com                    # Traditional Chinese output
 docker run --rm -v $PWD/cap:/cap pqc-doctor:dev passive --pcap /cap/traffic.pcapng
@@ -98,7 +101,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cyberqtw/pqc-doctor@v0.5.1
+      - uses: cyberqtw/pqc-doctor@v0.5.2
         with:
           args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
       - uses: actions/upload-artifact@v4
@@ -206,7 +209,7 @@ python3 -m unittest discover -s tests       # unit tests (including the 1123 pas
 
 ## Out of scope
 
-Active QUIC (HTTP/3) scans (passive analysis does see QUIC ClientHellos), IPsec, Wi-Fi, database and application-layer encryption, root stores and private CA hierarchies (only the chain sent by the server is examined), firmware and code signing, cryptography usage inside code (pair it with a CycloneDX CBOM).
+Active QUIC (HTTP/3) scans (passive analysis does see QUIC ClientHellos), IPsec, Wi-Fi, database and application-layer encryption, root stores and private CA hierarchies (only the chain sent by the server is examined), firmware and code signing, cryptography usage inside code (merge `--cbom` with a CBOM from a code scanner).
 
 ## Known environment pitfalls
 

@@ -49,7 +49,7 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 - `action`：`mitigate`（RSA 或 DH 低於 2048 位元、TLS 1.2 以下、SSH 只有 ssh-rsa／ssh-dss 主機金鑰，多半是舊系統）、`upgrade`（要更新軟體才有後量子金鑰交換）、`enable`（調整設定即可）、`reissue`（換憑證或主機金鑰）、`ok`。
   分類只依掃描現象推斷：`mitigate` 要說成「先確認能否更新，不能就列入緩解計畫（隔離、監控、汰換）」，不要直接斷定無法更新。
 - 使用者要依 NSA、數位產業署或金管會指引整理時，用 `steps` 分組，並說明 IPsec、Wi-Fi、程式碼簽章不在掃描範圍。對照頁：https://cyberqtw.github.io/pqc-doctor/guidance.html 。
-- 盤點表（CLI `--inventory`）有 `owner`、`priority`（目標清單行尾 `owner=… priority=…`）、`leaf_not_after`、`days_left`、`action`、`nsa_steps`，可直接排序；`--mitigation` 只輸出 `mitigate` 的列。
+- 盤點表（CLI `--inventory`）有 `owner`、`priority`（目標清單行尾 `owner=… priority=…`）、`leaf_not_after`、`days_left`、`action`、`nsa_steps`，可直接排序；`--mitigation` 只輸出 `mitigate` 的列。使用者要 CBOM 時建議 CLI `--cbom`（CycloneDX 1.6，只涵蓋網路服務層）；要依數位產業署指引整理時用 `--moda`，其中「安全等級」是 pqc-doctor 自訂規則，資料位置、機密性等欄位要由組織填寫，不要自行推測。
 - `analyze_pcap` 的 `by_transport` 分 TCP 與 QUIC，`ssh` 欄位是側錄中 SSH KEXINIT 的協商結果；這是第 6 步「監控網路中的舊密碼」能提供的資料，結論只能說「有觀察到／沒觀察到」。
 
 ## 範圍外

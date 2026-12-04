@@ -46,7 +46,7 @@ WEAK = dict(cnsa2_kex={"ok": True, "protocol": "TLSv1.3", "group": "SecP384r1MLK
 class Classify(unittest.TestCase):
     def test_every_step_mapped_code_exists(self):
         src = (ROOT / "pqc_doctor" / "verdict.py").read_text()
-        codes = set(re.findall(r'_f\("(?:high|medium|info)", "([a-z0-9_]+)"', src))
+        codes = set(re.findall(r'_f\((?:"(?:high|medium|info)"|[a-z_]+), "([a-z0-9_]+)"', src))
         self.assertEqual(sorted(set(nsa.FINDING_STEP) - codes), [])
         for lang in ("zh", "en"):
             self.assertEqual(sorted(nsa.NAME[lang]), list(nsa.STEPS))

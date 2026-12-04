@@ -28,6 +28,14 @@ CNSA2_LABEL = {
 
 NSA_NOTE = "NSA 2026-12 公告要求盤點這類項目；這是合規分類，不代表演算法已被攻破。"
 
+IKE_KEX_LABEL = {
+    "pqc_mlkem": "選用 ML-KEM 額外金鑰交換（RFC 9370）",
+    "no_pqc": "沒有選用 ML-KEM 額外金鑰交換",
+    "no_common": "拒絕所有現代提案（可能限定來源，無法判斷）",
+    "unreachable": "UDP 500 沒有 IKEv2 回應",
+}
+IKE_CNSA2_LABEL = "金鑰交換與加密符合（ML-KEM-1024、AES-256、P-384；IKE 認證未檢測）"
+
 
 def _f(level, code, msg, **args):
     """args 是訊息裡的變動值，給其他語言的輸出重新組句（見 i18n.py）。"""
@@ -290,4 +298,81 @@ def ssh(r, fp=None, profile=None):
     bases = {re.sub(r"-cert(-v01@openssh\.com)?$", "", a) for a in r.get("server_hostkeys") or []}
     legacy = kex == "no_pqc" and bool(bases) and bases <= {"ssh-rsa", "ssh-dss"}
     v["nsa"] = nsa.classify(findings, extra_codes=("ssh_legacy_only",) if legacy else ())
+    return v
+
+
+MLKEM_IKE = {35, 36, 37}
+
+
+def ike(r, fp=None, profile=None):
+    """IKEv2：預設提案選了什麼（是否含 ML-KEM 額外金鑰交換）、是否仍接受舊群組與舊演算法、CNSA 2.0。
+    認證（憑證、PSK、EAP）與 IKEv1 不在檢測範圍。"""
+    m = r.get("modes") or {}
+    d = m.get("default") or {}
+    if d.get("status") in ("no_response", "error", None):
+        err = d.get("error") or "no response"
+        fs = [_f("info", "unreachable", f"IKEv2 沒有回應：{err}。可能沒有 IKEv2 服務、只接受特定來源，或只聽 UDP 4500。", err=str(err), proto="ike")]
+        return {"kex": "unreachable", "kex_label": IKE_KEX_LABEL["unreachable"], "findings": fs, "nsa": nsa.classify(fs, unreachable=True)}
+    findings, non_cnsa, extra = [], [], []
+    ch = d.get("chosen") or {}
+    if d.get("ok"):
+        pq = [n for n, i in zip(ch.get("addke") or [], ch.get("addke_ids") or []) if i in MLKEM_IKE]
+        if pq:
+            kex = "pqc_mlkem"
+            findings.append(_f("info", "ike_mlkem", f"回應端選了 {ch.get('ke')} 加上 {', '.join(pq)}（RFC 9370 額外金鑰交換）。", ke=ch.get("ke"), mlkem=pq))
+        else:
+            kex = "no_pqc"
+            findings.append(_f("high", "ike_no_pqc",
+                               f"回應端沒有選用 ML-KEM 額外金鑰交換，只用 {ch.get('ke')}。IPsec VPN 承載的資料常需長期保密，是「先收集後解密」的主要目標；"
+                               "確認設備或軟體是否支援 RFC 9370 與 ML-KEM，在提案加入 ML-KEM-768（CNSA 2.0 為 ML-KEM-1024）作為額外金鑰交換，並保留不含 ML-KEM 的提案給舊的對端。",
+                               ke=ch.get("ke")))
+        cls, why = cnsa.ike_group(ch.get("ke"))
+        if cls == cnsa.FLAGGED:
+            non_cnsa.append(f"金鑰交換 {ch.get('ke')}（{why}）")
+    else:
+        kex = "no_common"
+        findings.append(_f("info", "ike_no_common",
+                           f"回應端拒絕了所有現代提案（AES-GCM／AES-CBC、SHA-2、Curve25519／ECP／MODP 2048 以上）：{d.get('error')}。"
+                           "常見原因是只接受設定好的對端位址或身分，也可能只支援舊演算法；從授權的對端位址重測才能判斷。", err=str(d.get("error"))))
+    legacy = []
+    lvl = "medium" if d.get("ok") else "high"  # 現代提案都被拒、只接受舊演算法時更嚴重
+    lg = m.get("legacy_group") or {}
+    if lg.get("ok"):
+        g = (lg.get("chosen") or {}).get("ke") or "modp1024"
+        legacy.append(g)
+        non_cnsa.append(f"接受 {g}（已淘汰的 Diffie-Hellman 群組）")
+        findings.append(_f(lvl, "ike_legacy",
+                           f"回應端仍接受已淘汰的 DH 群組 {g}（MODP 1024／1536 早已淘汰），請從提案移除。", group=g))
+    lc = m.get("legacy_cipher") or {}
+    if lc.get("ok"):
+        c = lc.get("chosen") or {}
+        algs = "/".join(x for x in (c.get("encr"), c.get("integ"), c.get("prf")) if x)
+        legacy.append(algs)
+        non_cnsa.append(f"接受 {algs}（已淘汰的加密或雜湊演算法）")
+        findings.append(_f(lvl, "ike_legacy_cipher",
+                           f"只提供 3DES 與 SHA-1 時回應端仍接受（{algs}）。請從提案移除 3DES 與 SHA-1。", algs=algs))
+        g = c.get("ke")
+        if c.get("ke_id") in (2, 5) and not lg.get("ok"):
+            legacy.append(g)
+            non_cnsa.append(f"接受 {g}（已淘汰的 Diffie-Hellman 群組）")
+            findings.append(_f(lvl, "ike_legacy",
+                               f"回應端仍接受已淘汰的 DH 群組 {g}（MODP 1024／1536 早已淘汰），請從提案移除。", group=g))
+    silent = [k for k in ("legacy_group", "legacy_cipher", "cnsa2") if (m.get(k) or {}).get("status") == "no_response"]
+    if silent:
+        findings.append(_f("info", "ike_partial", f"{', '.join(silent)} 探測沒有回應，可能觸發回應端的半開連線或速率限制，這些檢查的結果不完整；請隔一段時間再測。",
+                           modes=silent))
+    if legacy and not d.get("ok"):
+        extra.append("ike_legacy_only")  # 現代提案都被拒、舊提案卻接受：多半是舊設備
+    v = {"kex": kex, "kex_label": IKE_KEX_LABEL[kex], "chosen": ch or None, "findings": findings}
+    if profile == "cnsa2":
+        c2 = m.get("cnsa2") or {}
+        ok = bool(c2.get("ok") and 37 in ((c2.get("chosen") or {}).get("addke_ids") or []))
+        if not ok:
+            findings.append(_f("high", "cnsa2_ike_kex", "CNSA 2.0 要求 ML-KEM-1024：只提供 AES-256-GCM、SHA-384 以上、P-384 加上必選的 ML-KEM-1024 時回應端不接受。"))
+        status = "ike_kex_ok" if ok else "not_ready"
+        v["cnsa2"] = {"status": status, "label": IKE_CNSA2_LABEL if ok else CNSA2_LABEL["not_ready"], "kex": ok}
+    v["inventory"] = {"protocol": "IKEv2", "kex_negotiated": ch.get("ke"), "pqc_kex": [x for x in ch.get("addke") or [] if x.startswith("ML-KEM")],
+                      "encr": ch.get("encr"), "prf": ch.get("prf"), "integ": ch.get("integ"), "legacy_accepted": legacy,
+                      "non_cnsa": non_cnsa, "cnsa2": (v.get("cnsa2") or {}).get("status")}
+    v["nsa"] = nsa.classify(findings, extra_codes=tuple(extra))
     return v

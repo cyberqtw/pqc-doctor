@@ -71,7 +71,7 @@ def grade(r):
         return _worst(g, "insecure" if (v.get("nsa") or {}).get("action") == "mitigate" else None)
     if r.get("type") == "ike":
         g = "recommended" if kex == "pqc_mlkem" else "secure"
-        return _worst(g, "weak" if "ike_legacy" in codes else None,
+        return _worst(g, "weak" if codes & {"ike_legacy", "ike_legacy_cipher"} else None,
                       "insecure" if (v.get("nsa") or {}).get("action") == "mitigate" else None)
     return None
 

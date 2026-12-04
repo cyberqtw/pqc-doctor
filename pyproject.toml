@@ -1,7 +1,7 @@
 [project]
 name = "pqc-doctor"
-version = "0.5.2"
-description = "Post-quantum key exchange checks for TLS and SSH, with remediation advice"
+version = "0.6.0"
+description = "Post-quantum key exchange checks for TLS, SSH and IKEv2, with remediation advice"
 license = "Apache-2.0"
 requires-python = ">=3.11"
 dependencies = []

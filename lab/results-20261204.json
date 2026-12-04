@@ -39,7 +39,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "2026/12/04 08:02:31 [emerg] 1#1: SSL_CTX_set1_curves_list(\"X25519MLKEM768:X25519:prime256v1:secp384r1\") failed (SSL: error:0A080106:SSL routines::passed invalid argument:group 'X25519MLKEM768' cannot be set)\nnginx: configuration file /etc/nginx/nginx.conf test failed\n"
+      "log": "2026/12/04 08:22:15 [emerg] 1#1: SSL_CTX_set1_curves_list(\"X25519MLKEM768:X25519:prime256v1:secp384r1\") failed (SSL: error:0A080106:SSL routines::passed invalid argument:group 'X25519MLKEM768' cannot be set)\nnginx: configuration file /etc/nginx/nginx.conf test failed\n"
     },
     {
       "case": "nginx-alpine-default",
@@ -89,7 +89,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "t:8443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)\n[Fri Dec 04 08:02:34.320805 2026] [ssl:emerg] [pid 1:tid 263238358536224] AH02407: \"SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1\" failed for lab.test:8443\n[Fri Dec 04 08:02:34.320813 2026] [ssl:emerg] [pid 1:tid 263238358536224] SSL Library Error: error:0A080106:SSL routines::passed invalid argument (group 'X25519MLKEM768' cannot be set)\n[Fri Dec 04 08:02:34.320815 2026] [ssl:emerg] [pid 1:tid 263238358536224] AH02312: Fatal error initialising mod_ssl, exiting.\nAH00016: Configuration Failed\n"
+      "log": "t:8443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)\n[Fri Dec 04 08:22:18.441598 2026] [ssl:emerg] [pid 1:tid 255056220405792] AH02407: \"SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1\" failed for lab.test:8443\n[Fri Dec 04 08:22:18.441606 2026] [ssl:emerg] [pid 1:tid 255056220405792] SSL Library Error: error:0A080106:SSL routines::passed invalid argument (group 'X25519MLKEM768' cannot be set)\n[Fri Dec 04 08:22:18.441615 2026] [ssl:emerg] [pid 1:tid 255056220405792] AH02312: Fatal error initialising mod_ssl, exiting.\nAH00016: Configuration Failed\n"
     },
     {
       "case": "apache-trixie-default",
@@ -514,7 +514,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "ts\":1796371411.1288157,\"msg\":\"maxprocs: Leaving GOMAXPROCS=20: CPU quota undefined\"}\n{\"level\":\"info\",\"ts\":1796371411.1288273,\"msg\":\"GOMEMLIMIT is updated\",\"GOMEMLIMIT\":117534560256,\"previous\":9223372036854775807}\n{\"level\":\"info\",\"ts\":1796371411.1288295,\"msg\":\"using config from file\",\"file\":\"/lab/Caddyfile\"}\n{\"level\":\"info\",\"ts\":1796371411.1288304,\"msg\":\"maxprocs: No GOMAXPROCS change to reset\"}\n{\"level\":\"error\",\"ts\":1796371411.1288311,\"msg\":\"adapting config using caddyfile: parsing caddyfile tokens for 'tls': Wrong curve name or curve not supported: 'secp384r1mlkem1024', at /lab/Caddyfile:7\"}\n"
+      "log": "ts\":1796372595.1927967,\"msg\":\"maxprocs: Leaving GOMAXPROCS=20: CPU quota undefined\"}\n{\"level\":\"info\",\"ts\":1796372595.1928177,\"msg\":\"GOMEMLIMIT is updated\",\"GOMEMLIMIT\":117534560256,\"previous\":9223372036854775807}\n{\"level\":\"info\",\"ts\":1796372595.1928208,\"msg\":\"using config from file\",\"file\":\"/lab/Caddyfile\"}\n{\"level\":\"info\",\"ts\":1796372595.1928222,\"msg\":\"maxprocs: No GOMAXPROCS change to reset\"}\n{\"level\":\"error\",\"ts\":1796372595.1928241,\"msg\":\"adapting config using caddyfile: parsing caddyfile tokens for 'tls': Wrong curve name or curve not supported: 'secp384r1mlkem1024', at /lab/Caddyfile:7\"}\n"
     },
     {
       "case": "cnsa2-traefik-3.8-default",
@@ -932,6 +932,213 @@
       "default_group": "X25519MLKEM768",
       "software": "dovecot",
       "greeting": "* OK [CAPABILITY IMAP4rev1 LOGIN-REFERRALS ID ENABLE IDLE SASL-IR LITERAL+ STARTTLS LOGINDISABLED] Dovecot ready."
+    },
+    {
+      "case": "strongswan-ubuntu2404-default",
+      "remedy": "strongswan",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "default",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-CBC-128",
+        "prf": "PRF-HMAC-SHA2-256",
+        "integ": "HMAC-SHA2-256-128",
+        "ke": "modp3072",
+        "addke": [],
+        "ke_id": 15,
+        "addke_ids": []
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "no_proposal"
+      }
+    },
+    {
+      "case": "strongswan-ubuntu2404-snippet",
+      "remedy": "strongswan",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "aes256gcm16-prfsha256-x25519-ke1_mlkem768-ke1_none, aes256gcm16-prfsha384-ecp384",
+      "expect": "configtest_fail",
+      "got": "configtest_fail",
+      "pass": true,
+      "log": "ectory\nopening directory '/lab/pubkey' failed: No such file or directory\nopening directory '/lab/private' failed: No such file or directory\nopening directory '/lab/rsa' failed: No such file or directory\nopening directory '/lab/ecdsa' failed: No such file or directory\nopening directory '/lab/bliss' failed: No such file or directory\nopening directory '/lab/pkcs8' failed: No such file or directory\nopening directory '/lab/pkcs12' failed: No such file or directory\nloading connection 'lab' failed: invalid value for: proposals, config discarded\nloaded 0 of 1 connections, 1 failed to load, 0 unloaded\n"
+    },
+    {
+      "case": "strongswan-alpine3.24-default",
+      "remedy": "strongswan",
+      "image": "alpine:3.24",
+      "include": "default",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-CBC-128",
+        "prf": "PRF-HMAC-SHA2-256",
+        "integ": "HMAC-SHA2-256-128",
+        "ke": "ecp256",
+        "addke": [],
+        "ke_id": 19,
+        "addke_ids": []
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "accepted"
+      }
+    },
+    {
+      "case": "strongswan-alpine3.24-pinned",
+      "remedy": "strongswan",
+      "image": "alpine:3.24",
+      "include": "aes256gcm16-prfsha256-ecp256",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-GCM-16-256",
+        "prf": "PRF-HMAC-SHA2-256",
+        "integ": null,
+        "ke": "ecp256",
+        "addke": [],
+        "ke_id": 19,
+        "addke_ids": []
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "no_proposal"
+      }
+    },
+    {
+      "case": "strongswan-alpine3.24-snippet",
+      "remedy": "strongswan",
+      "image": "alpine:3.24",
+      "include": "aes256gcm16-prfsha256-x25519-ke1_mlkem768-ke1_none, aes256gcm16-prfsha384-ecp384",
+      "expect": "pqc_mlkem",
+      "got": "pqc_mlkem",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-GCM-16-256",
+        "prf": "PRF-HMAC-SHA2-256",
+        "integ": null,
+        "ke": "curve25519",
+        "addke": [
+          "ML-KEM-768"
+        ],
+        "ke_id": 31,
+        "addke_ids": [
+          36
+        ]
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "no_proposal"
+      }
+    },
+    {
+      "case": "strongswan-alpine3.24-cnsa2",
+      "remedy": "strongswan",
+      "image": "alpine:3.24",
+      "include": "aes256gcm16-prfsha384-ecp384-ke1_mlkem1024",
+      "expect": "cnsa2_kex_ok",
+      "got": "cnsa2_kex_ok",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-GCM-16-256",
+        "prf": "PRF-HMAC-SHA2-384",
+        "integ": null,
+        "ke": "ecp384",
+        "addke": [
+          "ML-KEM-1024"
+        ],
+        "ke_id": 20,
+        "addke_ids": [
+          37
+        ]
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "no_proposal",
+        "cnsa2": "accepted"
+      }
+    },
+    {
+      "case": "strongswan-alpine3.24-legacy",
+      "remedy": "strongswan",
+      "image": "alpine:3.24",
+      "include": "aes256-sha256-modp2048, 3des-sha1-modp1024",
+      "expect": "legacy:cipher,group",
+      "got": "legacy:cipher,group",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-CBC-256",
+        "prf": "PRF-HMAC-SHA2-256",
+        "integ": "HMAC-SHA2-256-128",
+        "ke": "modp2048",
+        "addke": [],
+        "ke_id": 14,
+        "addke_ids": []
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "accepted"
+      }
+    },
+    {
+      "case": "strongswan-alpine3.24-default-weak",
+      "remedy": "strongswan",
+      "image": "alpine:3.24",
+      "include": "default",
+      "expect": "legacy:cipher",
+      "got": "legacy:cipher",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-CBC-128",
+        "prf": "PRF-HMAC-SHA2-256",
+        "integ": "HMAC-SHA2-256-128",
+        "ke": "ecp256",
+        "addke": [],
+        "ke_id": 19,
+        "addke_ids": []
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "accepted"
+      }
+    },
+    {
+      "case": "strongswan-alpine3.24-snippet-weak",
+      "remedy": "strongswan",
+      "image": "alpine:3.24",
+      "include": "aes256gcm16-prfsha256-x25519-ke1_mlkem768-ke1_none, aes256gcm16-prfsha384-ecp384",
+      "expect": "legacy:none",
+      "got": "legacy:none",
+      "pass": true,
+      "chosen": {
+        "encr": "AES-GCM-16-256",
+        "prf": "PRF-HMAC-SHA2-256",
+        "integ": null,
+        "ke": "curve25519",
+        "addke": [
+          "ML-KEM-768"
+        ],
+        "ke_id": 31,
+        "addke_ids": [
+          36
+        ]
+      },
+      "modes": {
+        "default": "accepted",
+        "legacy_group": "no_proposal",
+        "legacy_cipher": "no_proposal"
+      }
     }
   ]
 }

@@ -78,6 +78,15 @@ ALGORITHMS = {
     "sha512WithRSAEncryption": ("signature", None, None, 0, None, "1.2.840.113549.1.1.13"),
     "sha1WithRSAEncryption": ("signature", None, None, 0, None, "1.2.840.113549.1.1.5"),
     "ED25519": ("signature", None, "Ed25519", 0, 128, "1.3.101.112"),
+    # IKEv2（名稱見 probe_ike.GROUP_NAMES 與 ENCR／PRF／INTEG_NAMES）
+    "ML-KEM-512": ("kem", "512", None, 1, None, "2.16.840.1.101.3.4.4.1"),
+    "ML-KEM-768": ("kem", "768", None, 3, None, "2.16.840.1.101.3.4.4.2"),
+    "ML-KEM-1024": ("kem", "1024", None, 5, None, "2.16.840.1.101.3.4.4.3"),
+    "curve25519": ("key-agree", None, "Curve25519", 0, 128, "1.3.101.110"),
+    "curve448": ("key-agree", None, "Curve448", 0, 224, "1.3.101.111"),
+    "ecp256": ("key-agree", None, "secp256r1", 0, 128, None),
+    "ecp384": ("key-agree", None, "secp384r1", 0, 192, None),
+    "ecp521": ("key-agree", None, "secp521r1", 0, 256, None),
 }
 
 _CURVE_BITS = {"P-256": ("secp256r1", 128), "prime256v1": ("secp256r1", 128), "P-384": ("secp384r1", 192),
@@ -89,7 +98,8 @@ def _ref(*parts):
 
 
 def _func(primitive):
-    return {"kem": KEM_FN, "key-agree": KA_FN, "signature": SIG_FN}.get(primitive, ["unknown"])
+    return {"kem": KEM_FN, "key-agree": KA_FN, "signature": SIG_FN, "ae": ["encrypt", "decrypt"], "block-cipher": ["encrypt", "decrypt"],
+            "mac": ["tag"]}.get(primitive, ["unknown"])
 
 
 def _algo_props(name):
@@ -99,15 +109,19 @@ def _algo_props(name):
     else:
         prim, pset, curve, nq, cl, oid = "unknown", None, None, None, None, None
         low = name.lower()
-        m = re.match(r"dh-(\d+)$", low)
+        m = re.match(r"(?:dh-|modp)(\d+)$", low)
         if m:
             prim, pset, nq = "key-agree", m.group(1), 0
         elif low.startswith("diffie-hellman"):
             prim, nq = "key-agree", 0
         elif re.search(r"ecdsa|rsa|ed25519|ed448|_sha\d|pss", low):
             prim, nq = "signature", 0
-        elif low.startswith("tls_") or "-gcm-" in low or "chacha20" in low or low.startswith(("ecdhe-", "dhe-", "aes")):
+        elif low.startswith("tls_") or "-gcm-" in low or "chacha20" in low or low.startswith(("ecdhe-", "dhe-")):
             prim = "ae"
+        elif low.startswith(("aes-cbc", "aes-ctr", "3des")):
+            prim = "block-cipher"
+        elif low.startswith(("prf-hmac", "hmac-")):
+            prim = "mac"
     props = {"primitive": prim}
     if pset:
         props["parameterSetIdentifier"] = pset

@@ -77,6 +77,19 @@ def tls_group(name):
     return FLAGGED, "P-384、P-521 以外的橢圓曲線"
 
 
+_IKE_TO_TLS = {"curve25519": "X25519", "curve448": "X448", "ecp256": "secp256r1", "ecp384": "secp384r1", "ecp521": "secp521r1"}
+
+
+def ike_group(name):
+    """IKEv2 主要金鑰交換群組分類（名稱見 probe_ike.GROUP_NAMES），規則同 TLS。"""
+    if not name:
+        return None, ""
+    n = name.lower()
+    if n.startswith("modp"):
+        return tls_group(f"DH-{n[4:]}")
+    return tls_group(_IKE_TO_TLS.get(n, name))
+
+
 def dh_bits(name):
     m = re.search(r"(\d{3,5})", name or "")
     return int(m.group(1)) if m else None

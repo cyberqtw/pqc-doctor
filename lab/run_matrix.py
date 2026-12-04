@@ -80,10 +80,20 @@ DOVECOT_PINNED = "ssl_curve_list = X25519:prime256v1:secp384r1"
 DOVECOT_SNIPPET = "ssl_curve_list = X25519MLKEM768:X25519:prime256v1:secp384r1"
 APK_DOVECOT = "apk add -q --no-cache dovecot >/dev/null && exec dovecot -F -c /lab/dovecot.conf"
 
+# IKEv2（2026-12-04 新增）：strongSwan 只回應 IKE_SA_INIT，PSK 與子網都是 lab 假值
+SWAN_DEFAULT = "default"
+SWAN_PINNED = "aes256gcm16-prfsha256-ecp256"
+SWAN_SNIPPET = "aes256gcm16-prfsha256-x25519-ke1_mlkem768-ke1_none, aes256gcm16-prfsha384-ecp384"
+SWAN_CNSA2 = "aes256gcm16-prfsha384-ecp384-ke1_mlkem1024"
+SWAN_LEGACY = "aes256-sha256-modp2048, 3des-sha1-modp1024"
+APK_SWAN = ("apk add -q --no-cache strongswan >/dev/null && (/usr/lib/strongswan/charon >/tmp/charon.log 2>&1 &) && sleep 3 "
+            "&& swanctl --load-all --file /lab/swanctl.conf && exec tail -f /tmp/charon.log")
+APT_SWAN = ("(/usr/sbin/charon-systemd >/tmp/charon.log 2>&1 &) && sleep 3 && swanctl --load-all --file /lab/swanctl.conf{tail}")
 
-def case(name, remedy, kind, image, conf, include, expect, cmd=None, conf_path=None, extra=None, port=None, starttls=None):
+
+def case(name, remedy, kind, image, conf, include, expect, cmd=None, conf_path=None, extra=None, port=None, starttls=None, caps=()):
     return dict(name=name, remedy=remedy, kind=kind, image=image, conf=conf, include=include,
-                expect=expect, cmd=cmd, conf_path=conf_path, extra=extra or {}, port=port, starttls=starttls)
+                expect=expect, cmd=cmd, conf_path=conf_path, extra=extra or {}, port=port, starttls=starttls, caps=caps)
 
 
 CASES = [
@@ -217,6 +227,20 @@ CASES = [
     *[case(f"dovecot-alpine3.24-{v}", "dovecot", "tls", "alpine:3.24", "dovecot.conf", inc, exp,
            cmd=["sh", "-c", APK_DOVECOT], conf_path="/lab/dovecot.conf", port=143, starttls="imap")
       for v, inc, exp in (("default", "", "pqc_default"), ("pinned", DOVECOT_PINNED, "no_pqc"), ("snippet", DOVECOT_SNIPPET, "pqc_default"))],
+
+    # ---- 2026-12-04：IKEv2（0.6.0）----
+    case("strongswan-ubuntu2404-default", "strongswan", "ike", UBUNTU, "swanctl.conf", SWAN_DEFAULT, "no_pqc",
+         cmd=["sh", "-c", APT_SWAN.format(tail=" && exec tail -f /tmp/charon.log")], conf_path="/lab/swanctl.conf", port=500, caps=("NET_ADMIN",)),
+    case("strongswan-ubuntu2404-snippet", "strongswan", "configtest", UBUNTU, "swanctl.conf", SWAN_SNIPPET, "configtest_fail",
+         cmd=["sh", "-c", APT_SWAN.format(tail="")], conf_path="/lab/swanctl.conf", caps=("NET_ADMIN",)),
+    *[case(f"strongswan-alpine3.24-{v}", "strongswan", kind, "alpine:3.24", "swanctl.conf", inc, exp,
+           cmd=["sh", "-c", APK_SWAN], conf_path="/lab/swanctl.conf", port=500, caps=("NET_ADMIN",))
+      for v, kind, inc, exp in (("default", "ike", SWAN_DEFAULT, "no_pqc"), ("pinned", "ike", SWAN_PINNED, "no_pqc"),
+                                ("snippet", "ike", SWAN_SNIPPET, "pqc_mlkem"), ("cnsa2", "ike-cnsa2", SWAN_CNSA2, "cnsa2_kex_ok"),
+                                ("legacy", "ike-legacy", SWAN_LEGACY, "legacy:cipher,group"),
+                                # proposals = default 作為回應端仍接受 3DES／SHA-1；修補片段明確列出提案後不接受
+                                ("default-weak", "ike-legacy", SWAN_DEFAULT, "legacy:cipher"),
+                                ("snippet-weak", "ike-legacy", SWAN_SNIPPET, "legacy:none"))],
 ]
 
 
@@ -264,6 +288,8 @@ def start(c):
     p = render(c)
     if p:
         args += ["-v", f"{p}:{c['conf_path']}:ro"]
+    for cap in c.get("caps") or ():
+        args += ["--cap-add", cap]
     if c["kind"] == "configtest":
         # 語法檢查或直接啟動：8 秒內以非 0 結束視為設定被拒；仍在執行視為接受
         try:
@@ -283,12 +309,13 @@ def start(c):
 
 def scan(c):
     is_tls = c["kind"].startswith("tls")
-    sub = "scan" if is_tls else "ssh"
+    is_ike = c["kind"].startswith("ike")
+    sub = "scan" if is_tls else ("ike" if is_ike else "ssh")
     target = f"{c['name']}:{c['port'] or (8443 if is_tls else 22)}"
     extra = ["--sni", "lab.test", "--timeout", "6"] if is_tls else []
     if c["starttls"]:
         extra += ["--starttls", c["starttls"]]
-    if c["kind"] in ("tls-cnsa2", "tls-weak"):
+    if c["kind"] in ("tls-cnsa2", "tls-weak", "ike-cnsa2"):
         extra += ["--profile", "cnsa2"]
     for _ in range(20):
         r = sh(["docker", "run", "--rm", "--network", NET, SCANNER, sub, target, *extra,
@@ -297,8 +324,8 @@ def scan(c):
             res = json.loads(r.stdout)["results"][0]
         except (json.JSONDecodeError, KeyError, IndexError):
             res = {"verdict": {"kex": "scanner_error"}, "error": r.stderr[-300:]}
-        # pqc_supported＝預設模式暫時失敗（Traefik 的 file provider 剛載入時偶發），重測
-        if res.get("verdict", {}).get("kex") not in ("unreachable", "pqc_supported"):
+        # pqc_supported＝預設模式暫時失敗（Traefik 的 file provider 剛載入時偶發）；no_common＝strongSwan 還沒載入設定；重測
+        if res.get("verdict", {}).get("kex") not in ("unreachable", "pqc_supported", "no_common"):
             return res
         time.sleep(3)  # 服務還在啟動或在容器內安裝套件
     return res
@@ -318,12 +345,22 @@ def actual(c, res, ct):
         return "weak:" + (",".join(kinds) or "none") + ("+kex" if cn.get("kex") else "")
     if c["kind"] == "tls-dhe":
         return "dhe_accepted" if (res["verdict"].get("inventory") or {}).get("tls12_dhe") else "dhe_rejected"
+    if c["kind"] == "ike-cnsa2":
+        return "cnsa2_kex_ok" if (res["verdict"].get("cnsa2") or {}).get("kex") else "cnsa2_kex_no"
+    if c["kind"] == "ike-legacy":
+        codes = {f["code"] for f in res["verdict"].get("findings") or []}
+        kinds = [k for k, code in (("cipher", "ike_legacy_cipher"), ("group", "ike_legacy")) if code in codes]
+        return "legacy:" + (",".join(kinds) or "none")
     if c["kind"] == "ssh-hostkey":
         return f"hostkey_{res['verdict'].get('hostkey')}"
     if c["kind"] == "ssh" and k == "pqc_mlkem":
         first = (res.get("server_kex") or [None])[0]
         return "pqc_mlkem_first" if first in res.get("server_mlkem", []) else "pqc_mlkem"
     return k
+
+
+def is_ike_kind(c):
+    return c["kind"].startswith("ike")
 
 
 def logs(name):
@@ -357,6 +394,9 @@ def main():
                     row["tls12_dhe"] = res["modes"].get("tls12_dhe", {}).get("group")
                 if c["kind"] == "tls-weak":
                     row["weak_accepted"] = (res["verdict"].get("cnsa2") or {}).get("weak_accepted")
+            if is_ike_kind(c) and res:
+                row["chosen"] = res.get("chosen")
+                row["modes"] = {k: x.get("status") for k, x in (res.get("modes") or {}).items()}
             if c["kind"].startswith("ssh") and res:
                 row["banner"] = res.get("banner")
                 row["server_kex_first"] = (res.get("server_kex") or [None])[0]

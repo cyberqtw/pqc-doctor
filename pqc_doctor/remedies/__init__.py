@@ -20,6 +20,25 @@ GENERIC_TLS = {
 }
 
 
+GENERIC_IKE = {
+    "id": "generic-ike", "name": "未辨識的 IKEv2 回應端", "verified": True, "verified_on": "通則",
+    "summary": "IKEv2 的後量子金鑰交換是 RFC 9370 的額外金鑰交換，加上 ML-KEM（RFC 9370 與 IANA 轉換 ID 35 到 37）。是否支援取決於 VPN 設備或軟體的版本與提案設定。",
+    "steps": ["向設備廠商確認韌體是否支援 RFC 9370（Multiple Key Exchanges）、RFC 9242（IKE_INTERMEDIATE）與 ML-KEM。",
+              "支援時在 IKE 提案加入 ML-KEM-768 作為第一個額外金鑰交換（ADDKE1），並保留一個不含 ML-KEM 的提案，讓尚未升級的對端仍能連線。",
+              "移除 MODP 1024／1536 群組與 3DES、SHA-1；兩端都改好後再用本工具重測。",
+              "strongSwan 的設定與實測結果見 `pqc-doctor fix strongswan`（strongSwan 預設不送 Vendor ID，所以通常無法自動辨識）。"],
+    "snippet": "", "pitfalls": ["站對站 VPN 兩端都要支援才會用上 ML-KEM；只改一端時會退回傳統金鑰交換。"],
+    "verify": "pqc-doctor ike <host>", "sources": ["https://www.rfc-editor.org/rfc/rfc9370"],
+    "en": {"name": "Unidentified IKEv2 responder", "verified_on": "General guidance",
+           "summary": "Post-quantum key exchange in IKEv2 is an RFC 9370 additional key exchange with ML-KEM (transform IDs 35 to 37 in the IANA registry). Support depends on the VPN device or software version and its proposals.",
+           "steps": ["Ask the vendor whether the firmware supports RFC 9370 (multiple key exchanges), RFC 9242 (IKE_INTERMEDIATE) and ML-KEM.",
+                     "If it does, add ML-KEM-768 to the IKE proposal as the first additional key exchange (ADDKE1), and keep a proposal without ML-KEM so peers that are not upgraded can still connect.",
+                     "Remove MODP 1024/1536, 3DES and SHA-1; retest with this tool once both ends are changed.",
+                     "For strongSwan settings and lab results see `pqc-doctor fix strongswan` (strongSwan sends no Vendor ID by default, so it usually cannot be identified automatically)."],
+           "pitfalls": ["A site-to-site VPN uses ML-KEM only when both ends support it; changing one end alone falls back to classical key exchange."]},
+}
+
+
 def load_all():
     return {p.stem: tomllib.loads(p.read_text()) for p in sorted(_DIR.glob("*.toml"))}
 
@@ -65,6 +84,16 @@ def recommend_ssh(verdict, fp, include_unverified=False):
     if verdict.get("hostkey") == "flagged":
         recs += match(ids, "ssh-hostkey")
     return _filter(recs, include_unverified)
+
+
+def recommend_ike(verdict, fp, include_unverified=False):
+    if verdict["kex"] == "unreachable":
+        return {"recommendations": [], "withheld": []}
+    needs_fix = verdict["kex"] != "pqc_mlkem" or any(f["code"].startswith(("ike_legacy", "cnsa2_ike")) for f in verdict.get("findings") or [])
+    if not needs_fix:
+        return {"recommendations": [], "withheld": []}
+    ids = [c["software"] for c in (fp or {}).get("candidates", [])]
+    return _filter(match(ids, "ike") or [GENERIC_IKE], include_unverified)
 
 
 def _filter(recs, include_unverified):

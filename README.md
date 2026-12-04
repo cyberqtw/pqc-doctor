@@ -41,14 +41,16 @@ Suggested order: run `--inventory` over your public services and internal admin 
 |---|---|
 | `scan` | TLS handshakes in five modes: default, ML-KEM only, classical groups only, an HRR test (`X25519MLKEM768:*X25519`) and TLS 1.2 finite-field DHE. Judges key exchange, protocol floor and certificate, classifies every certificate in the chain, and maps the findings to the NSA six steps with an action (`verdict.nsa`). From 0.5.1 it also checks STARTTLS services: `smtp://`, `submission://`, `imap://`, `pop3://`, `ftp://`, `ldap://`, `postgres://`, `mysql://`, `xmpp://` prefixes, or ports 25, 587, 143, 110, 21, 389, 5432, 3306 and 5222 (`--starttls` overrides); mail and FTP server software is read from the plaintext greeting |
 | `ssh` | Reads the key exchange and host key lists from the server's KEXINIT and judges mlkem768x25519 (FIPS 203), sntrup761 (not NIST) or no PQC, and whether an ML-DSA host key is offered. Never logs in |
+| `ike` | From 0.6.0, IKEv2 (IPsec VPN) key exchange: sends only IKE_SA_INIT over UDP 500 (no authentication, no tunnel) and reports whether the responder selects an ML-KEM additional key exchange (RFC 9370, ML-KEM-512/768/1024), whether it still accepts MODP 1024/1536 or 3DES/SHA-1, and with `--profile cnsa2` whether it accepts a mandatory ML-KEM-1024. Responders that only answer configured peers usually reject every proposal (`no_common`); scan those from an authorized peer address. IKEv1 and authentication are not checked |
+| `diff` | From 0.6.0, compares two `--json` reports of the same targets and lists what improved, regressed or changed per target: key exchange class, protocol floor, NSA action, CNSA 2.0 status, reachability, non-CNSA items, high and medium findings (certificate and group changes are recorded but not scored). `--fail-on regressed` exits with code 3 if any target got worse |
 | `--inventory` | CSV in the NSA inventory format: negotiated group, handshake signature, leaf and upper certificate keys, TLS 1.2 DHE, SSH host keys, non-CNSA items; from 0.5.0 also `leaf_issuer`, `leaf_not_after`, `days_left`, `owner`, `priority`, `action` and `nsa_steps` (appended at the end, earlier columns unchanged) |
-| `--cbom` | From 0.5.2, a CycloneDX 1.6 CBOM (JSON): one protocol component per target (TLS, SSH) pointing to the groups, signature algorithms and cipher suites it negotiates or accepts, plus certificate and public key components for the chain; pqc-doctor's verdicts are in properties named `pqc-doctor:*`. Validated against the official CycloneDX 1.6 JSON schema. Only the network side is visible: library versions, execution environments and key storage are not filled in |
+| `--cbom` | From 0.5.2, a CycloneDX 1.6 CBOM (JSON): one protocol component per target (TLS, SSH, IKEv2 from 0.6.0) pointing to the groups, signature algorithms and cipher suites it negotiates or accepts, plus certificate and public key components for the chain; pqc-doctor's verdicts are in properties named `pqc-doctor:*`. Validated against the official CycloneDX 1.6 JSON schema. Only the network side is visible: library versions, execution environments and key storage are not filled in |
 | `--moda` | From 0.5.2, a cryptographic inventory laid out after Taiwan's MODA *Post-Quantum Cryptography Migration Guideline* (v1.00, April 2025), CSV with a BOM for Excel: the scanned fields plus scope, vendor, use scenario, data type and dependencies (from `vendor=`, `scenario=`, `depends=` at the end of a target-list line) and a four-level security grade; data location, confidentiality, value, classification and risk assessment are left blank for the organization |
 | `--fail-on` | From 0.5.1, a pass/fail gate for CI and scheduled jobs: `no-mlkem`, `high`, `medium`, `non-cnsa`, `cnsa2`, `mitigate`, `unreachable`, `cert-days=N` (comma separated). If any target matches, the command exits with code 3 after writing its reports, and the JSON gets a `gate` field. A GitHub Action (`action.yml`) wraps it |
 | `--mitigation` | The same CSV with only the rows whose action is `mitigate` (RSA or DH below 2048 bits, TLS below 1.2, SSH with only ssh-rsa/ssh-dss host keys) |
 | `--profile cnsa2` | Extra CNSA 2.0 checks: whether a handshake succeeds offering only SecP384r1MLKEM1024 / MLKEM1024, TLS 1.3 AES-256, ML-DSA-87 certificate. From 0.5.0 also step 2 of the NSA six steps: whether the server still accepts only X25519/P-256, ffdhe2048, TLS 1.2 suites outside CNSA 1.0, or TLS 1.0/1.1 (11 handshakes in total) |
 | `passive` | Analyzes a pcap or TSV extracted with tshark and counts client offers and finally negotiated groups. From 0.4.1 it also lists source IPs (`per_src`: sessions, offered PQC, did not offer PQC, negotiated PQC per device; `client_no_pq_by_src`: source, JA4, SNI), so you can tell which device lacks PQC; `--no-src` leaves them out for reports shared outside. From 0.5.0 QUIC ClientHellos are counted (`by_transport`) and SSH KEXINIT negotiation is summarized in `ssh` |
-| `fix` | Queries the remediation knowledge base (nginx, Apache, HAProxy, Caddy, Go / Traefik, Node.js, Java, OpenSSH, Postfix, Dovecot, Cloudflare, FortiOS, operating systems with OpenSSL 3.0; CNSA 2.0 settings for each server; settings that remove weaker options for national security systems (nginx, Apache, HAProxy); OpenSSH ML-DSA host keys; IIS tested on a Windows Server 2025 VM) |
+| `fix` | Queries the remediation knowledge base (nginx, Apache, HAProxy, Caddy, Go / Traefik, Node.js, Java, OpenSSH, Postfix, Dovecot, strongSwan, Cloudflare, FortiOS, operating systems with OpenSSL 3.0; CNSA 2.0 settings for each server; settings that remove weaker options for national security systems (nginx, Apache, HAProxy); OpenSSH ML-DSA host keys; IIS tested on a Windows Server 2025 VM) |
 | `serve` | Web service with SSRF protection (address checks, connecting to the resolved IP, port allowlist, rate limits); `--public` is the public mode, see "Public mode" below |
 | `mcp` | stdio MCP server for agents such as Claude Code (`claude mcp add pqc-doctor -- docker run --rm -i ghcr.io/cyberqtw/pqc-doctor:latest mcp`); the manual is in `skill/pqc-doctor/SKILL.md`, setup for other clients is on the [MCP page](https://cyberqtw.github.io/pqc-doctor/en/mcp.html) |
 
@@ -66,12 +68,14 @@ docker run --rm pqc-doctor:dev scan example.com
 docker run --rm pqc-doctor:dev scan 203.0.113.10:443 --sni example.com     # origin behind a CDN
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --html /out/report.html
 docker run --rm pqc-doctor:dev ssh git.example.com
+docker run --rm pqc-doctor:dev ike vpn.example.com                          # IKEv2 (UDP 500)
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --inventory /out/inventory.csv   # NSA inventory
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --mitigation /out/mitigation.csv # only rows to assess for a mitigation plan
 docker run --rm pqc-doctor:dev scan example.com --profile cnsa2                    # also check CNSA 2.0
 docker run --rm pqc-doctor:dev scan smtp://mx.example.com imap://mail.example.com mail.example.com:993   # STARTTLS and mail ports
 docker run --rm pqc-doctor:dev scan -f /out/targets.txt --fail-on no-mlkem,cert-days=30   # exit code 3 if any target matches
 docker run --rm -v $PWD/out:/out pqc-doctor:dev scan -f /out/targets.txt --cbom /out/cbom.json --moda /out/moda.csv   # CycloneDX CBOM, MODA inventory
+docker run --rm -v $PWD/out:/out pqc-doctor:dev diff /out/last-week.json /out/today.json --fail-on regressed   # compare two scans
 docker run --rm pqc-doctor:dev fix --list
 docker run --rm pqc-doctor:dev --lang zh scan example.com                    # Traditional Chinese output
 docker run --rm -v $PWD/cap:/cap pqc-doctor:dev passive --pcap /cap/traffic.pcapng
@@ -101,7 +105,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: cyberqtw/pqc-doctor@v0.5.2
+      - uses: cyberqtw/pqc-doctor@v0.6.0
         with:
           args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
       - uses: actions/upload-artifact@v4
@@ -109,7 +113,7 @@ jobs:
         with: {name: pqc-doctor, path: pqc-doctor-out}
 ```
 
-The repository is mounted read-only at `/work`; reports go to `output-dir` (default `pqc-doctor-out`). Arguments are split on whitespace only. GitHub-hosted runners can only reach public targets; use a self-hosted runner for internal ones.
+The repository is mounted read-only at `/work`; reports go to `output-dir` (default `pqc-doctor-out`). Arguments are split on whitespace only. To fail only when something got worse, keep the previous `--json` report and run `diff old.json new.json --fail-on regressed` as a second step. GitHub-hosted runners can only reach public targets; use a self-hosted runner for internal ones.
 
 ### Public mode (`serve --public`)
 
@@ -177,15 +181,15 @@ The wording rules follow `extrahop-pqc-tls-readiness` from ExtraHop `agent-skill
 
 The knowledge base is in `pqc_doctor/remedies/*.toml`. Entries with `verified = false` are left out of recommendations (shown only with `--include-unverified`).
 
-`lab/run_matrix.py` starts 75 cases in a local docker network: for each piece of software, "old library or old version", "new version defaults", "classical list hard-coded" and "remediation snippet applied",
-plus checks that the snippet fails on OpenSSL 3.0, the CNSA 2.0 snippets, TLS 1.2 DHE detection, the weaker-option checks, OpenSSH 10.6 ML-DSA host keys, and Postfix and Dovecot over STARTTLS. Re-run it after changing the knowledge base:
+`lab/run_matrix.py` starts 84 cases in a local docker network: for each piece of software, "old library or old version", "new version defaults", "classical list hard-coded" and "remediation snippet applied",
+plus checks that the snippet fails on OpenSSL 3.0, the CNSA 2.0 snippets, TLS 1.2 DHE detection, the weaker-option checks, OpenSSH 10.6 ML-DSA host keys, Postfix and Dovecot over STARTTLS, and strongSwan IKEv2. Re-run it after changing the knowledge base:
 
 ```bash
 python3 lab/run_matrix.py            # everything
 python3 lab/run_matrix.py --only nginx --keep
 ```
 
-Result on 2026-12-04: 75/75 passed (`lab/results-20261204.json`, including 9 STARTTLS cases added for 0.5.1; 59 cases on 2026-12-03 in `lab/results-20261203.json`, 38 cases on 2026-11-24 in `lab/results-20261124.json`). Pitfalls found during testing are written into the knowledge base, for example:
+Result on 2026-12-04: 84/84 passed (`lab/results-20261204.json`, including 9 STARTTLS cases added for 0.5.1 and 9 strongSwan IKEv2 cases added for 0.6.0; 59 cases on 2026-12-03 in `lab/results-20261203.json`, 38 cases on 2026-11-24 in `lab/results-20261124.json`). Pitfalls found during testing are written into the knowledge base, for example:
 
 - On Ubuntu 24.04, Apache with `SSLOpenSSLConfCmd Groups X25519MLKEM768...` still passes `apachectl configtest` with Syntax OK, but fails to start.
 - OpenSSH 9.9 supports mlkem768x25519 but still puts sntrup761 first by default.
@@ -198,6 +202,7 @@ Result on 2026-12-04: 75/75 passed (`lab/results-20261204.json`, including 9 STA
 - OpenSSH 10.6p2's `ssh-keygen -A` generates an ssh-mldsa44-ed25519 host key and offers it by default; when sshd_config lists HostKey explicitly, it has to be added by hand. OpenSSH 10.6 has neither ML-KEM-1024 key exchange nor ML-DSA-87 host keys, so it cannot meet CNSA 2.0.
 - Postfix 3.11.8 on Alpine 3.24 defaults to `tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT` and negotiates ML-KEM over STARTTLS; a hardening template that pins `X25519 prime256v1 secp384r1` loses it. Postfix skips group names OpenSSL does not know, so on Ubuntu 24.04 (OpenSSL 3.0) adding X25519MLKEM768 raises no error and still negotiates X25519.
 - Dovecot 2.4.5 leaves `ssl_curve_list` empty and follows the OpenSSL 3.5 defaults; Ubuntu 24.04's Dovecot 2.3 negotiates X25519 only.
+- strongSwan 6.0.7 on Alpine 3.24 does not use ML-KEM with `proposals = default`, and as a responder still accepts a proposal offering only 3DES and SHA-1. Listing the proposals explicitly with `ke1_mlkem768-ke1_none` fixes both, and a peer without ML-KEM still connects. strongSwan 5.9 (Ubuntu 24.04) rejects `ke1_mlkem768` and discards the whole connection. The initiator must announce RFC 9242 (IKE_INTERMEDIATE), otherwise strongSwan answers NO_PROPOSAL_CHOSEN even when it selected the ML-KEM proposal.
 
 ## Tests
 
@@ -209,7 +214,7 @@ python3 -m unittest discover -s tests       # unit tests (including the 1123 pas
 
 ## Out of scope
 
-Active QUIC (HTTP/3) scans (passive analysis does see QUIC ClientHellos), IPsec, Wi-Fi, database and application-layer encryption, root stores and private CA hierarchies (only the chain sent by the server is examined), firmware and code signing, cryptography usage inside code (merge `--cbom` with a CBOM from a code scanner).
+Active QUIC (HTTP/3) scans (passive analysis does see QUIC ClientHellos), IKEv1 and IPsec authentication (`ike` checks only the IKEv2 key exchange proposals), Wi-Fi, database and application-layer encryption, root stores and private CA hierarchies (only the chain sent by the server is examined), firmware and code signing, cryptography usage inside code (merge `--cbom` with a CBOM from a code scanner).
 
 ## Known environment pitfalls
 

@@ -5,7 +5,7 @@ import datetime as dt
 import html
 import io
 
-from . import cnsa, i18n, nsa
+from . import cnsa, i18n, nsa, verdict
 
 LEVEL = {"high": "高", "medium": "中", "info": "資訊"}
 NSA_FOOTER = ("非 CNSA 指 CNSA 1.0 與 2.0 都未核准的演算法。NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求盤點這類項目，"
@@ -39,8 +39,30 @@ def _row(r, lang="zh"):
                 "software": r.get("banner") or "?",
                 "non_cnsa": "；".join((v.get("inventory") or {}).get("non_cnsa") or []) or "-",
                 "cnsa2": (v.get("cnsa2") or {}).get("label") or "-", "action": _action(v)}
+    if r["type"] == "ike":
+        return _row_ike(r, "zh")
     return {"type": "ERR", "target": r.get("label"), "status": r.get("error"), "detail": "", "hrr": "", "cert": "",
             "software": "", "non_cnsa": "", "cnsa2": "", "action": ""}
+
+
+def _ike_detail(r):
+    ch = (r.get("verdict") or {}).get("chosen") or {}
+    if not ch:
+        return "-"
+    ke = " + ".join([ch.get("ke") or "?", *(ch.get("addke") or [])])
+    return " / ".join(x for x in (ch.get("encr"), ch.get("prf"), ke) if x)
+
+
+def _row_ike(r, lang):
+    v = r.get("verdict") or {}
+    en = lang == "en"
+    cn = v.get("cnsa2") or {}
+    return {"type": "IKE", "target": r["label"],
+            "status": (i18n.IKE_KEX if en else verdict.IKE_KEX_LABEL).get(v.get("kex"), v.get("kex")),
+            "detail": _ike_detail(r), "hrr": "-", "cert": "-",
+            "software": r.get("vendor") or ", ".join(r.get("vendor_strings") or []) or "?",
+            "non_cnsa": ("; ".join(i18n.non_cnsa(r)) if en else "；".join((v.get("inventory") or {}).get("non_cnsa") or [])) or "-",
+            "cnsa2": (i18n.CNSA2.get(cn.get("status"), "-") if en else cn.get("label")) or "-", "action": _action(v, lang)}
 
 
 def _action(v, lang="zh"):
@@ -68,6 +90,8 @@ def _row_en(r):
                 "cert": f"{leaf['desc']} ({i18n.CLASS[leaf['class']]})" if leaf else "-",
                 "software": (r.get("fingerprint") or {}).get("primary") or "?", "non_cnsa": nc,
                 "cnsa2": i18n.CNSA2.get(cn, "-"), "action": _action(v, "en")}
+    if r["type"] == "ike":
+        return _row_ike(r, "en")
     row = _row(r)
     row.update(non_cnsa=nc, cnsa2=i18n.CNSA2.get(cn, "-"), action=_action(v, "en") if r.get("type") in ("tls", "ssh") else "")
     if r["type"] == "ssh":
@@ -105,6 +129,10 @@ def _level(f, lang):
     return (i18n.LEVEL if lang == "en" else LEVEL).get(f["level"], f["level"])
 
 
+CERT_LABEL = {"TLS": "憑證", "SSH": "主機金鑰", "IKE": "認證（未檢測）"}
+CERT_LABEL_EN = {"TLS": "Certificate", "SSH": "Host key", "IKE": "Authentication (not checked)"}
+
+
 def text(env, lang="zh"):
     if lang == "en":
         return _text_en(env)
@@ -112,7 +140,7 @@ def text(env, lang="zh"):
     for r in env["results"]:
         row = _row(r)
         out.append(f"[{row['type']}] {row['target']}\n  金鑰交換：{row['status']}\n  預設協商：{row['detail']}"
-                   f"\n  HRR：{row['hrr']}　{'憑證' if row['type'] == 'TLS' else '主機金鑰'}：{row['cert']}　軟體：{row['software']}"
+                   f"\n  HRR：{row['hrr']}　{CERT_LABEL.get(row['type'], '憑證')}：{row['cert']}　軟體：{row['software']}"
                    f"\n  非 CNSA 項目：{row['non_cnsa']}")
         if row.get("cnsa2") not in (None, "-", ""):
             out.append(f"  CNSA 2.0：{row['cnsa2']}")
@@ -133,7 +161,7 @@ def _text_en(env):
     for r in env["results"]:
         row = _row(r, "en")
         out.append(f"[{row['type']}] {row['target']}\n  {t['kex']}: {row['status']}\n  {t['detail']}: {row['detail']}"
-                   f"\n  HRR: {row['hrr']}  {t['cert'] if row['type'] == 'TLS' else t['hostkey']}: {row['cert']}  {t['software']}: {row['software']}"
+                   f"\n  HRR: {row['hrr']}  {CERT_LABEL_EN.get(row['type'], t['cert'])}: {row['cert']}  {t['software']}: {row['software']}"
                    f"\n  {t['non_cnsa']}: {row['non_cnsa']}")
         if row.get("cnsa2") not in (None, "-", ""):
             out.append(f"  CNSA 2.0: {row['cnsa2']}")
@@ -210,6 +238,9 @@ def inventory_rows(env, lang="zh"):
                        leaf_issuer=leaf.get("issuer") or "", leaf_not_after=leaf.get("not_after") or "")
             left = days_left(leaf.get("not_after"), env["generated_at"])
             row["days_left"] = "" if left is None else left
+        elif r.get("type") == "ike":
+            inv_pq = " ".join(inv.get("pqc_kex") or [])
+            row.update(software=r.get("vendor") or "", protocol="IKEv2", kex_negotiated=inv.get("kex_negotiated") or "", pqc_kex=inv_pq)
         elif r.get("type") == "ssh":
             row.update(software=r.get("banner") or "", protocol="SSH", kex_negotiated=inv.get("kex_negotiated") or "",
                        pqc_kex=" ".join(inv.get("pqc_kex_offered") or []), handshake_sig=r.get("host_key_alg") or "",
@@ -244,10 +275,10 @@ def nsa_summary(env):
 
 NSA_SECTION = {
     "zh": {"title": "依 NSA 六步整理", "cols": ("步驟", "NSA 要求", "涉及目標"),
-           "note": "依 NSA〈Immediate Actions to Push Toward Post-Quantum〉的六個步驟整理高、中等級的項目。IPsec、Wi-Fi 與程式碼簽章不在掃描範圍；"
+           "note": "依 NSA〈Immediate Actions to Push Toward Post-Quantum〉的六個步驟整理高、中等級的項目。IPsec 只檢查 IKEv2 的金鑰交換提案（不含認證與 IKEv1），Wi-Fi 與程式碼簽章不在掃描範圍；"
                    "第 6 步的網路監控請用 passive 分析側錄。處置分類只依掃描看到的現象推斷，是否無法更新要由管理者確認。"},
     "en": {"title": "By the NSA six steps", "cols": ("Step", "What the NSA asks", "Targets"),
-           "note": "High and medium items grouped by the six steps of the NSA guidance \"Immediate Actions to Push Toward Post-Quantum\". IPsec, Wi-Fi and code signing are outside the scan; "
+           "note": "High and medium items grouped by the six steps of the NSA guidance \"Immediate Actions to Push Toward Post-Quantum\". For IPsec only the IKEv2 key exchange proposals are checked (not authentication or IKEv1); Wi-Fi and code signing are outside the scan; "
                    "for the network monitoring in step 6, analyze a capture with passive. The action is inferred only from what the scan sees; administrators decide whether a system really cannot be updated."},
 }
 
@@ -378,7 +409,7 @@ pre{background:var(--code);padding:10px;border-radius:6px;overflow-x:auto;font-s
 
 def _cls(r):
     k = (r.get("verdict") or {}).get("kex")
-    return "ok" if k in ("pqc_default", "pqc_mlkem") else ("medium" if k in ("pqc_not_preferred", "pqc_supported", "pqc_sntrup_only", "draft_kyber") else "high")
+    return "ok" if k in ("pqc_default", "pqc_mlkem") else ("medium" if k in ("pqc_not_preferred", "pqc_supported", "pqc_sntrup_only", "draft_kyber", "no_common") else "high")
 
 
 T = {

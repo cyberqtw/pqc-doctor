@@ -24,6 +24,10 @@ MSG = {
         "scan": "TLS 主動握手（預設五種模式，--profile cnsa2 再加六種）", "targets": "host、host:port、https://host:port，或 smtp://、imap:// 等服務前綴（STARTTLS）",
         "sni": "指定 SNI（掃 IP 或原站時使用）", "timeout": "每次握手逾時秒數",
         "ssh": "SSH 金鑰交換探測（不登入）", "ssh_targets": "host 或 host:port（預設 22）",
+        "ike": "IKEv2（IPsec VPN）金鑰交換探測：只送 IKE_SA_INIT，不認證、不建立通道", "ike_targets": "host 或 host:port（預設 UDP 500）",
+        "ike_timeout": "每次交換等待回應的秒數",
+        "diff": "比對兩次掃描的 JSON（--json 的輸出），列出改善、退步與改變", "d_old": "舊的掃描結果（JSON）", "d_new": "新的掃描結果（JSON）",
+        "d_fail": "閘門條件：regressed（任一目標退步就以結束碼 3 結束）", "d_bad_json": "{path} 不是 pqc-doctor 的 JSON 報告",
         "passive": "分析 pcap 或 tshark 抽出的 TSV", "pcap": "pcap 檔", "parsed": "含 clienthello.tsv、serverhello.tsv 的目錄",
         "ex_start": "排除時段起點（epoch 秒，例如主動測試期間）", "ex_end": "排除時段終點（epoch 秒）", "no_src": "輸出不含來源 IP（per_src、client_no_pq_by_src），報告要給外部時使用",
         "fix": "查詢修補知識庫", "software": "條目 ID 或軟體名稱，例如 nginx", "list": "列出所有條目",
@@ -65,6 +69,10 @@ MSG = {
         "scan": "active TLS handshakes (five modes by default, six more with --profile cnsa2)", "targets": "host, host:port, https://host:port, or a service prefix such as smtp:// or imap:// (STARTTLS)",
         "sni": "SNI to send (when scanning an IP address or an origin)", "timeout": "timeout per handshake, in seconds",
         "ssh": "SSH key exchange probe (no login)", "ssh_targets": "host or host:port (default 22)",
+        "ike": "IKEv2 (IPsec VPN) key exchange probe: sends only IKE_SA_INIT, no authentication, no tunnel", "ike_targets": "host or host:port (default UDP 500)",
+        "ike_timeout": "seconds to wait for each exchange",
+        "diff": "compare two scans (JSON from --json) and list what improved, regressed or changed", "d_old": "older scan result (JSON)", "d_new": "newer scan result (JSON)",
+        "d_fail": "gate condition: regressed (exit with code 3 if any target regressed)", "d_bad_json": "{path} is not a pqc-doctor JSON report",
         "passive": "analyze a pcap or TSV files extracted with tshark", "pcap": "pcap file", "parsed": "directory with clienthello.tsv and serverhello.tsv",
         "ex_start": "start of a period to exclude (epoch seconds, for example while active tests ran)", "ex_end": "end of the period to exclude (epoch seconds)", "no_src": "leave out source IPs (per_src, client_no_pq_by_src), for reports shared outside",
         "fix": "look up the remediation knowledge base", "software": "entry ID or software name, for example nginx", "list": "list all entries",
@@ -225,6 +233,58 @@ def cmd_ssh(args):
     _finish(env, args, conds)
 
 
+def cmd_ike(args):
+    conds = _gate(args)
+    jobs = []
+    for t in args.targets:
+        h, p = scan.parse_target(t, 500)
+        jobs.append(dict(label=None, host=h, port=p))
+    if args.file:
+        jobs += [{k: j[k] for k in ("label", "host", "port", "tags") if k in j} for j in _load_targets(args.file, 500)]
+    if not jobs:
+        sys.exit(MSG[args.lang]["no_targets"])
+    env = scan.envelope(scan.run([(scan.ike_one, dict(**j, include_unverified=args.include_unverified, profile=args.profile,
+                                                      timeout=args.timeout)) for j in jobs], args.workers))
+    _finish(env, args, conds)
+
+
+def cmd_diff(args):
+    from . import diff
+    m = MSG[args.lang]
+    envs = []
+    for path in (args.old, args.new):
+        try:
+            with open(path, encoding="utf-8") as f:
+                e = json.load(f)
+        except (OSError, ValueError):
+            sys.exit(m["d_bad_json"].format(path=path))
+        if not isinstance(e, dict) or not str(e.get("schema", "")).startswith("pqc-doctor/") or not isinstance(e.get("results"), list):
+            sys.exit(m["d_bad_json"].format(path=path))
+        envs.append(e)
+    conds = None
+    if args.fail_on:
+        try:
+            conds = gate.parse(args.fail_on, gate.DIFF_CONDITIONS)
+        except ValueError as e:
+            sys.exit(gate.MSG[args.lang]["bad"].format(item=e, allowed=", ".join(gate.DIFF_CONDITIONS)))
+    d = diff.diff(*envs)
+    wrote = False
+    for attr, fn in (("json", lambda x: json.dumps(x, ensure_ascii=False, indent=2)), ("md", lambda x: diff.markdown(x, args.lang))):
+        path = getattr(args, attr)
+        if path:
+            data = fn(d)
+            if path == "-":
+                sys.stdout.write(data + "\n")
+                wrote = True
+            else:
+                open(path, "w").write(data)
+                print(m["wrote"].format(path=path), file=sys.stderr)
+    if not wrote:
+        print(diff.text(d, args.lang))
+    if conds and d["summary"]["regressed"]:
+        sys.exit(gate.EXIT_FAIL)
+
+
 def cmd_passive(args):
     ex = (args.exclude_start, args.exclude_end) if args.exclude_start else None
     res = passive.analyze(pcap=args.pcap, parsed_dir=args.parsed, exclude=ex, include_src=not args.no_src)
@@ -316,6 +376,18 @@ def main(argv=None):
     p = add("ssh", "ssh")
     p.add_argument("targets", nargs="*", help=m["ssh_targets"])
     outputs(p); p.set_defaults(fn=cmd_ssh)
+
+    p = add("ike", "ike")
+    p.add_argument("targets", nargs="*", help=m["ike_targets"])
+    p.add_argument("--timeout", type=int, default=6, help=m["ike_timeout"])
+    outputs(p)
+    p.set_defaults(fn=cmd_ike)
+
+    p = add("diff", "diff")
+    p.add_argument("old", help=m["d_old"]); p.add_argument("new", help=m["d_new"])
+    p.add_argument("--json", metavar="PATH", help=m["json"]); p.add_argument("--md", metavar="PATH", help=m["md"])
+    p.add_argument("--fail-on", metavar="regressed", help=m["d_fail"])
+    p.set_defaults(fn=cmd_diff)
 
     p = add("passive", "passive")
     g = p.add_mutually_exclusive_group(required=True)

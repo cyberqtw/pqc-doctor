@@ -55,6 +55,10 @@ KEX = {
     "unreachable": "Handshake could not be completed",
 }
 
+IKE_KEX = {"pqc_mlkem": "ML-KEM additional key exchange selected (RFC 9370)", "no_pqc": "No ML-KEM additional key exchange selected",
+           "no_common": "All modern proposals rejected (possibly limited to known peers; inconclusive)",
+           "unreachable": "No IKEv2 response on UDP 500"}
+
 SSH_KEX = {"pqc_mlkem": "ML-KEM supported (FIPS 203)", "pqc_sntrup_only": "sntrup761 only (not a NIST standard)",
            "no_pqc": "No post-quantum key exchange", "unreachable": "Could not connect"}
 
@@ -62,6 +66,7 @@ CNSA2 = {
     "compliant": "Compliant (ML-KEM-1024, AES-256, ML-DSA-87)",
     "kex_ready": "Key exchange and cipher suite compliant; certificate is still a CNSA 1.0 transitional algorithm",
     "not_ready": "Not compliant",
+    "ike_kex_ok": "Key exchange and encryption compliant (ML-KEM-1024, AES-256, P-384; IKE authentication not checked)",
 }
 
 HRR = {"upgrade_via_hrr": "Sends HRR asking for ML-KEM", "mlkem_without_hrr": "Negotiates ML-KEM directly",
@@ -77,6 +82,7 @@ REASON = {
     "Kyber 草案群組": "Kyber draft group",
     "已淘汰的 Diffie-Hellman 群組": "deprecated Diffie-Hellman group",
     "Curve25519／Curve448 金鑰交換": "Curve25519/Curve448 key exchange",
+    "已淘汰的加密或雜湊演算法": "deprecated cipher or hash",
     "SHA-1 簽章": "SHA-1 signature",
     "RSA（長度需另外確認 3072 位元以上）": "RSA (check separately that the key is at least 3072 bits)",
 }
@@ -123,6 +129,16 @@ FINDING = {
     "cnsa_tls12": "TLS 1.2 still accepts cipher suites outside CNSA 1.0 (negotiated {cipher}). The NSA six-step guidance accepts TLS 1.2 as a fallback only with CNSA 1.0 algorithms "
                   "(ECDHE P-384 or DHE 3072 and above, with AES-256-GCM-SHA384).",
     "legacy_proto": "The server still accepts {proto}. TLS 1.0 and 1.1 are long deprecated; enable only TLS 1.2 and 1.3.",
+    "ike_unreachable": "No IKEv2 response: {err}. There may be no IKEv2 service, it may accept only known sources, or it may listen only on UDP 4500.",
+    "ike_mlkem": "The responder selected {ke} plus {mlkem} (RFC 9370 additional key exchange).",
+    "ike_no_pqc": "The responder selected no ML-KEM additional key exchange, only {ke}. IPsec VPNs often carry data that must stay confidential for years, a prime target for harvest now, decrypt later; "
+                  "check whether the device or software supports RFC 9370 and ML-KEM, add ML-KEM-768 (ML-KEM-1024 for CNSA 2.0) as an additional key exchange, and keep a proposal without ML-KEM for older peers.",
+    "ike_no_common": "The responder rejected every modern proposal (AES-GCM/AES-CBC, SHA-2, Curve25519/ECP/MODP 2048 and above): {err}. "
+                     "It commonly accepts only configured peer addresses or identities, or it may support only legacy algorithms; scan again from an authorized peer address to tell.",
+    "ike_legacy": "The responder still accepts the deprecated DH group {group} (MODP 1024/1536 are long deprecated); remove it from the proposals.",
+    "ike_legacy_cipher": "The responder still accepts a proposal offering only 3DES and SHA-1 ({algs}). Remove 3DES and SHA-1 from the proposals.",
+    "ike_partial": "The {modes} probes got no response, probably because the responder limits half-open SAs or request rates, so those checks are incomplete; scan again later.",
+    "cnsa2_ike_kex": "CNSA 2.0 requires ML-KEM-1024: the responder rejects a proposal offering only AES-256-GCM, SHA-384 or stronger, P-384 and a mandatory ML-KEM-1024.",
 }
 
 # 弱選項在盤點表的英文寫法（中文在 verdict.WEAK_ZH）
@@ -145,8 +161,8 @@ def finding(f):
     """英文訊息；沒有對應或缺少參數時退回原本的中文。"""
     code = f.get("code")
     a = dict(f.get("args") or {})
-    if code == "unreachable" and a.get("proto") == "ssh":
-        code = "ssh_unreachable"
+    if code == "unreachable" and a.get("proto") in ("ssh", "ike"):
+        code = f"{a['proto']}_unreachable"
     tpl = FINDING.get(code)
     if not tpl:
         return f.get("msg", "")
@@ -154,7 +170,7 @@ def finding(f):
     a["cdn_en"] = CDN_NOTE if a.get("cdn") else ""
     a["chain_en"] = ", ".join(f"{cn} ({desc})" for cn, desc in a.get("chain") or [])
     a["flagged_en"] = ", ".join(f"{alg} ({reason(why)})" for alg, why in a.get("flagged") or [])
-    for k in ("mlkem", "hostkeys"):
+    for k in ("mlkem", "hostkeys", "modes"):  # 清單參數轉成逗號分隔
         if isinstance(a.get(k), list):
             a[k] = ", ".join(a[k])
     try:
@@ -195,6 +211,13 @@ def non_cnsa(r):
             cls, why = cnsa.ssh_hostkey(a)
             if cls == cnsa.FLAGGED:
                 out.append(f"Host key {a} ({reason(why)})")
+        return out
+    if r.get("type") == "ike":
+        cls, why = cnsa.ike_group(inv.get("kex_negotiated"))
+        if cls == cnsa.FLAGGED:
+            out.append(f"Key exchange {inv.get('kex_negotiated')} ({reason(why)})")
+        for x in inv.get("legacy_accepted") or []:
+            out.append(f"Accepts {x} ({'deprecated Diffie-Hellman group' if x.startswith('modp') else 'deprecated cipher or hash'})")
         return out
     return list(inv.get("non_cnsa") or [])
 

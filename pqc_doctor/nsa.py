@@ -54,11 +54,13 @@ FINDING_STEP = {
     "ssh_hostkey_non_cnsa": 4, "ssh_hostkey_pqc": 4, "cnsa2_ssh_hostkey": 4,
     "ssh_no_pqc": 5, "sntrup_only": 5, "mlkem_not_first": 5, "cnsa2_ssh_kex": 5,
     "no_hrr": 6,
+    "ike_no_pqc": 5, "ike_legacy": 5, "ike_legacy_cipher": 5, "cnsa2_ike_kex": 5,
 }
 
-_MITIGATE = {"weak_rsa", "legacy_dhe_weak", "ssh_legacy_only"}
-_UPGRADE = {"no_mlkem", "draft_kyber", "tls12_floor", "ssh_no_pqc", "sntrup_only", "cnsa2_ssh_kex"}
-_ENABLE = {"not_preferred", "legacy_dhe", "cnsa2_kex", "cnsa2_cipher", "cnsa_weak_ec", "cnsa_ffdhe", "cnsa_tls12", "legacy_proto"}
+_MITIGATE = {"weak_rsa", "legacy_dhe_weak", "ssh_legacy_only", "ike_legacy_only"}
+_UPGRADE = {"no_mlkem", "draft_kyber", "tls12_floor", "ssh_no_pqc", "sntrup_only", "cnsa2_ssh_kex", "ike_no_pqc"}
+_ENABLE = {"not_preferred", "legacy_dhe", "cnsa2_kex", "cnsa2_cipher", "cnsa_weak_ec", "cnsa_ffdhe", "cnsa_tls12", "legacy_proto",
+           "ike_legacy", "ike_legacy_cipher", "cnsa2_ike_kex"}
 _REISSUE = {"cert_non_cnsa", "ssh_hostkey_non_cnsa", "cnsa2_cert", "cnsa2_ssh_hostkey"}
 
 

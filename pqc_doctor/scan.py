@@ -5,7 +5,7 @@ import datetime as dt
 import re
 import unicodedata
 
-from . import fingerprint, i18n, probe_ssh, probe_tls, remedies, verdict
+from . import fingerprint, i18n, probe_ike, probe_ssh, probe_tls, remedies, verdict
 
 SCHEMA = "pqc-doctor/2"
 
@@ -114,6 +114,16 @@ def ssh_one(host, port=22, label=None, include_unverified=False, timeout=10, pro
     v = verdict.ssh(r, fp, profile)
     rec = remedies.recommend_ssh(v, fp, include_unverified)
     return i18n.annotate({"type": "ssh", **r, **_tags(tags), "fingerprint": fp, "verdict": v, **rec})
+
+
+def ike_one(host, port=500, label=None, include_unverified=False, timeout=6, profile=None, tags=None):
+    r = probe_ike.probe(host, port, label, timeout=timeout, profile=profile)
+    sw = r.get("vendor")
+    fp = {"primary": sw, "version": None, "os_hint": None,
+          "candidates": [{"software": sw, "version": None, "evidence": "IKEv2 Vendor ID"}] if sw else []}
+    v = verdict.ike(r, fp, profile)
+    rec = remedies.recommend_ike(v, fp, include_unverified)
+    return i18n.annotate({"type": "ike", **r, **_tags(tags), "fingerprint": fp, "verdict": v, **rec})
 
 
 def run(jobs, workers=6):

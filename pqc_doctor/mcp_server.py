@@ -53,6 +53,14 @@ TOOLS = [
          "targets": {"type": "array", "items": {"type": "string"}, "description": "host or host:port (default 22)"},
          "profile": PROFILE_PROP, "lang": LANG_PROP},
          "required": ["targets"]}},
+    {"name": "scan_ike",
+     "description": "Sends only IKE_SA_INIT (UDP 500) to an IKEv2 / IPsec VPN responder and reports which proposal it selects: whether it picks an ML-KEM additional key exchange (RFC 9370), "
+                    "whether it still accepts MODP 1024/1536 or 3DES/SHA-1, and with profile=cnsa2 whether it accepts a mandatory ML-KEM-1024. No authentication, no tunnel. "
+                    "kex=no_common means every modern proposal was rejected, which often only means the responder accepts configured peers; do not call it insecure." + AUTH_NOTE,
+     "inputSchema": {"type": "object", "properties": {
+         "targets": {"type": "array", "items": {"type": "string"}, "description": "host or host:port (default UDP 500)"},
+         "profile": PROFILE_PROP, "lang": LANG_PROP},
+         "required": ["targets"]}},
     {"name": "recommend_fix",
      "description": "Looks up PQC remediation steps, configuration snippets, pitfalls and verification for a given software. Get the software IDs from list_remedies.",
      "inputSchema": {"type": "object", "properties": {"software": {"type": "string"}, "lang": LANG_PROP}, "required": ["software"]}},
@@ -116,6 +124,13 @@ def call(name, args):
         for t in args.get("targets", [])[:20]:
             h, p = scan.parse_target(t, 22)
             jobs.append((scan.ssh_one, dict(host=h, port=p, profile=_profile(args, lang))))
+        env = scan.envelope(scan.run(jobs))
+        return _text(report.markdown(env, lang), env)
+    if name == "scan_ike":
+        jobs = []
+        for t in args.get("targets", [])[:20]:
+            h, p = scan.parse_target(t, 500)
+            jobs.append((scan.ike_one, dict(host=h, port=p, profile=_profile(args, lang))))
         env = scan.envelope(scan.run(jobs))
         return _text(report.markdown(env, lang), env)
     if name == "recommend_fix":

@@ -1,0 +1,50 @@
+id = "strongswan"
+name = "strongSwan（IKEv2）"
+detect = ["strongswan"]
+protocol = "ike"
+verified = true
+verified_on = "2026-12-04 lab：Alpine 3.24 strongSwan 6.0.7（OpenSSL 3.5.10）預設、寫死、套用片段、CNSA 2.0、舊演算法共七案，並確認不支援 ML-KEM 的對端仍能連線；Ubuntu 24.04 strongSwan 5.9 預設不支援，寫入 ke1_mlkem768 時 swanctl 拒絕載入整個連線"
+summary = "strongSwan 6.0 起支援 RFC 9370 的額外金鑰交換與 ML-KEM，在 IKE 提案加上 ke1_mlkem768 即可；預設提案（proposals = default）不含 ML-KEM。"
+requires = "strongSwan 6.0 以上，ML-KEM 由 openssl 外掛（OpenSSL 3.5 以上）或 ml 外掛提供；`swanctl --version` 確認版本"
+steps = [
+  "`swanctl --version` 確認是 6.0 以上，`swanctl --list-algs` 的 ke 清單要有 ML_KEM_768。",
+  "在連線的 IKE 提案前面加一組含 ke1_mlkem768 與 ke1_none 的提案；ke1_none 讓尚未支援 ML-KEM 的對端仍能用原本的金鑰交換連線。",
+  "不要在清單裡留 default：lab 實測 proposals = default 作為回應端仍接受 3DES 與 SHA-1。改成明確列出的提案。",
+  "`swanctl --load-conns` 重新載入，確認輸出沒有 failed，再用本工具重測（`pqc-doctor ike <host>`）。",
+]
+snippet = '''
+# /etc/swanctl/conf.d/<連線>.conf 的 connections.<連線>
+proposals = aes256gcm16-prfsha256-x25519-ke1_mlkem768-ke1_none, aes256gcm16-prfsha384-ecp384
+# CNSA 2.0（國家安全系統）：aes256gcm16-prfsha384-ecp384-ke1_mlkem1024
+'''
+pitfalls = [
+  "strongSwan 5.9（Ubuntu 24.04 套件）不認得 ke1_mlkem768，`swanctl --load-all` 會回報 invalid value for: proposals 並丟棄整個連線，VPN 會中斷；先升級再改設定。",
+  "proposals = default 的預設清單仍含 3DES 與 SHA-1（lab 實測回應端會接受只提供這兩者的提案）。",
+  "ML-KEM 的交換發生在 IKE_INTERMEDIATE，兩端都要支援 RFC 9242；對端若是只支援 RFC 9370 草案的舊實作，可能協商失敗，改設定前先在測試通道確認。",
+  "站對站 VPN 兩端都要加上 ML-KEM 才會用上；遠端存取 VPN 的用戶端（Windows 內建、行動裝置）多半還不支援，保留 ke1_none。",
+]
+verify = "pqc-doctor ike <host>"
+sources = ["https://docs.strongswan.org/docs/latest/config/proposals.html", "https://www.rfc-editor.org/rfc/rfc9370"]
+
+[en]
+name = "strongSwan (IKEv2)"
+verified_on = "2026-12-04 lab: Alpine 3.24 strongSwan 6.0.7 (OpenSSL 3.5.10), seven cases: default, hard-coded, snippet applied, CNSA 2.0 and legacy algorithms, plus a check that peers without ML-KEM can still connect; Ubuntu 24.04 strongSwan 5.9 does not support it by default, and swanctl refuses to load the whole connection when ke1_mlkem768 is added"
+summary = "strongSwan supports RFC 9370 additional key exchanges and ML-KEM from 6.0; adding ke1_mlkem768 to the IKE proposal is enough. The default proposal (proposals = default) does not include ML-KEM."
+requires = "strongSwan 6.0 or later, with ML-KEM provided by the openssl plugin (OpenSSL 3.5 or later) or the ml plugin; check with `swanctl --version`"
+steps = [
+  "Confirm with `swanctl --version` that it is 6.0 or later; the ke list from `swanctl --list-algs` must include ML_KEM_768.",
+  "Put a proposal with ke1_mlkem768 and ke1_none in front of the connection's IKE proposals; ke1_none lets peers without ML-KEM keep connecting with their current key exchange.",
+  "Do not leave default in the list: in the lab, proposals = default as a responder still accepted 3DES and SHA-1. List the proposals explicitly.",
+  "Reload with `swanctl --load-conns`, check that the output has no failures, and retest with this tool (`pqc-doctor ike <host>`).",
+]
+snippet = '''
+# connections.<name> in /etc/swanctl/conf.d/<name>.conf
+proposals = aes256gcm16-prfsha256-x25519-ke1_mlkem768-ke1_none, aes256gcm16-prfsha384-ecp384
+# CNSA 2.0 (national security systems): aes256gcm16-prfsha384-ecp384-ke1_mlkem1024
+'''
+pitfalls = [
+  "strongSwan 5.9 (the Ubuntu 24.04 package) does not know ke1_mlkem768; `swanctl --load-all` reports invalid value for: proposals and discards the whole connection, taking the VPN down. Upgrade before changing the configuration.",
+  "The proposals = default list still contains 3DES and SHA-1 (in the lab the responder accepted a proposal offering only those).",
+  "The ML-KEM exchange happens in IKE_INTERMEDIATE, so both ends need RFC 9242; older implementations of RFC 9370 drafts may fail to negotiate, so try it on a test tunnel first.",
+  "A site-to-site VPN uses ML-KEM only when both ends add it; remote-access clients (built into Windows, mobile devices) mostly do not support it yet, so keep ke1_none.",
+]

@@ -2,7 +2,7 @@
   "date": "2026-12-04",
   "scanner": "pqc-doctor:dev",
   "images": {
-    "pqc-lab-ubuntu2404:1": "sha256:ce348aba07af",
+    "pqc-lab-ubuntu2404:1": "sha256:839b6f9ff85f",
     "nginx:alpine": "sha256:7f2d42982b61",
     "httpd:2.4": "sha256:a43baec365e4",
     "haproxy:lts": "sha256:dd1de1cec0e0",
@@ -39,7 +39,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "2026/12/04 06:32:26 [emerg] 1#1: SSL_CTX_set1_curves_list(\"X25519MLKEM768:X25519:prime256v1:secp384r1\") failed (SSL: error:0A080106:SSL routines::passed invalid argument:group 'X25519MLKEM768' cannot be set)\nnginx: configuration file /etc/nginx/nginx.conf test failed\n"
+      "log": "2026/12/04 08:02:31 [emerg] 1#1: SSL_CTX_set1_curves_list(\"X25519MLKEM768:X25519:prime256v1:secp384r1\") failed (SSL: error:0A080106:SSL routines::passed invalid argument:group 'X25519MLKEM768' cannot be set)\nnginx: configuration file /etc/nginx/nginx.conf test failed\n"
     },
     {
       "case": "nginx-alpine-default",
@@ -89,7 +89,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "t:8443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)\n[Fri Dec 04 06:32:29.253750 2026] [ssl:emerg] [pid 1:tid 280793051922464] AH02407: \"SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1\" failed for lab.test:8443\n[Fri Dec 04 06:32:29.253759 2026] [ssl:emerg] [pid 1:tid 280793051922464] SSL Library Error: error:0A080106:SSL routines::passed invalid argument (group 'X25519MLKEM768' cannot be set)\n[Fri Dec 04 06:32:29.253761 2026] [ssl:emerg] [pid 1:tid 280793051922464] AH02312: Fatal error initialising mod_ssl, exiting.\nAH00016: Configuration Failed\n"
+      "log": "t:8443:0 server certificate is a CA certificate (BasicConstraints: CA == TRUE !?)\n[Fri Dec 04 08:02:34.320805 2026] [ssl:emerg] [pid 1:tid 263238358536224] AH02407: \"SSLOpenSSLConfCmd Groups X25519MLKEM768:X25519:secp256r1:secp384r1\" failed for lab.test:8443\n[Fri Dec 04 08:02:34.320813 2026] [ssl:emerg] [pid 1:tid 263238358536224] SSL Library Error: error:0A080106:SSL routines::passed invalid argument (group 'X25519MLKEM768' cannot be set)\n[Fri Dec 04 08:02:34.320815 2026] [ssl:emerg] [pid 1:tid 263238358536224] AH02312: Fatal error initialising mod_ssl, exiting.\nAH00016: Configuration Failed\n"
     },
     {
       "case": "apache-trixie-default",
@@ -514,7 +514,7 @@
       "expect": "configtest_fail",
       "got": "configtest_fail",
       "pass": true,
-      "log": "\"ts\":1796366013.2081265,\"msg\":\"maxprocs: Leaving GOMAXPROCS=20: CPU quota undefined\"}\n{\"level\":\"info\",\"ts\":1796366013.2081382,\"msg\":\"GOMEMLIMIT is updated\",\"GOMEMLIMIT\":117534560256,\"previous\":9223372036854775807}\n{\"level\":\"info\",\"ts\":1796366013.2081404,\"msg\":\"using config from file\",\"file\":\"/lab/Caddyfile\"}\n{\"level\":\"info\",\"ts\":1796366013.2081413,\"msg\":\"maxprocs: No GOMAXPROCS change to reset\"}\n{\"level\":\"error\",\"ts\":1796366013.208142,\"msg\":\"adapting config using caddyfile: parsing caddyfile tokens for 'tls': Wrong curve name or curve not supported: 'secp384r1mlkem1024', at /lab/Caddyfile:7\"}\n"
+      "log": "ts\":1796371411.1288157,\"msg\":\"maxprocs: Leaving GOMAXPROCS=20: CPU quota undefined\"}\n{\"level\":\"info\",\"ts\":1796371411.1288273,\"msg\":\"GOMEMLIMIT is updated\",\"GOMEMLIMIT\":117534560256,\"previous\":9223372036854775807}\n{\"level\":\"info\",\"ts\":1796371411.1288295,\"msg\":\"using config from file\",\"file\":\"/lab/Caddyfile\"}\n{\"level\":\"info\",\"ts\":1796371411.1288304,\"msg\":\"maxprocs: No GOMAXPROCS change to reset\"}\n{\"level\":\"error\",\"ts\":1796371411.1288311,\"msg\":\"adapting config using caddyfile: parsing caddyfile tokens for 'tls': Wrong curve name or curve not supported: 'secp384r1mlkem1024', at /lab/Caddyfile:7\"}\n"
     },
     {
       "case": "cnsa2-traefik-3.8-default",
@@ -824,6 +824,114 @@
         "rsa-sha2-512",
         "rsa-sha2-256"
       ]
+    },
+    {
+      "case": "postfix-ubuntu2404-default",
+      "remedy": "postfix",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519",
+      "software": "postfix",
+      "greeting": "220 lab.test ESMTP Postfix (Ubuntu)"
+    },
+    {
+      "case": "postfix-ubuntu2404-snippet",
+      "remedy": "postfix",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519",
+      "software": "postfix",
+      "greeting": "220 lab.test ESMTP Postfix (Ubuntu)"
+    },
+    {
+      "case": "postfix-alpine3.24-default",
+      "remedy": "postfix",
+      "image": "alpine:3.24",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "software": "postfix",
+      "greeting": "220 lab.test ESMTP Postfix"
+    },
+    {
+      "case": "postfix-alpine3.24-pinned",
+      "remedy": "postfix",
+      "image": "alpine:3.24",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519",
+      "software": "postfix",
+      "greeting": "220 lab.test ESMTP Postfix"
+    },
+    {
+      "case": "postfix-alpine3.24-snippet",
+      "remedy": "postfix",
+      "image": "alpine:3.24",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "software": "postfix",
+      "greeting": "220 lab.test ESMTP Postfix"
+    },
+    {
+      "case": "dovecot-ubuntu2404-default",
+      "remedy": "dovecot",
+      "image": "pqc-lab-ubuntu2404:1",
+      "include": "",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519",
+      "software": "dovecot",
+      "greeting": "* OK [CAPABILITY IMAP4rev1 SASL-IR LOGIN-REFERRALS ID ENABLE IDLE LITERAL+ STARTTLS LOGINDISABLED] Dovecot (Ubuntu) ready."
+    },
+    {
+      "case": "dovecot-alpine3.24-default",
+      "remedy": "dovecot",
+      "image": "alpine:3.24",
+      "include": "",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "software": "dovecot",
+      "greeting": "* OK [CAPABILITY IMAP4rev1 LOGIN-REFERRALS ID ENABLE IDLE SASL-IR LITERAL+ STARTTLS LOGINDISABLED] Dovecot ready."
+    },
+    {
+      "case": "dovecot-alpine3.24-pinned",
+      "remedy": "dovecot",
+      "image": "alpine:3.24",
+      "include": "ssl_curve_list = X25519:prime256v1:secp384r1",
+      "expect": "no_pqc",
+      "got": "no_pqc",
+      "pass": true,
+      "default_group": "X25519",
+      "software": "dovecot",
+      "greeting": "* OK [CAPABILITY IMAP4rev1 LOGIN-REFERRALS ID ENABLE IDLE SASL-IR LITERAL+ STARTTLS LOGINDISABLED] Dovecot ready."
+    },
+    {
+      "case": "dovecot-alpine3.24-snippet",
+      "remedy": "dovecot",
+      "image": "alpine:3.24",
+      "include": "ssl_curve_list = X25519MLKEM768:X25519:prime256v1:secp384r1",
+      "expect": "pqc_default",
+      "got": "pqc_default",
+      "pass": true,
+      "default_group": "X25519MLKEM768",
+      "software": "dovecot",
+      "greeting": "* OK [CAPABILITY IMAP4rev1 LOGIN-REFERRALS ID ENABLE IDLE SASL-IR LITERAL+ STARTTLS LOGINDISABLED] Dovecot ready."
     }
   ]
 }

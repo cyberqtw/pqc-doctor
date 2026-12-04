@@ -172,15 +172,15 @@ CNSA 2.0 另外要求 ML-KEM-1024，只在 `--profile cnsa2` 時檢查。
 
 知識庫在 `pqc_doctor/remedies/*.toml`。`verified = false` 的條目不會出現在建議中（`--include-unverified` 才顯示）。
 
-`lab/run_matrix.py` 在本機 docker 網路內啟動 66 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
-另外驗證在 OpenSSL 3.0 上套用片段會失敗，以及 CNSA 2.0 片段、TLS 1.2 DHE 偵測、弱選項檢查、OpenSSH 10.6 ML-DSA 主機金鑰。修改知識庫後必須重跑：
+`lab/run_matrix.py` 在本機 docker 網路內啟動 75 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
+另外驗證在 OpenSSL 3.0 上套用片段會失敗，以及 CNSA 2.0 片段、TLS 1.2 DHE 偵測、弱選項檢查、OpenSSH 10.6 ML-DSA 主機金鑰，以及 STARTTLS 的 Postfix 與 Dovecot。修改知識庫後必須重跑：
 
 ```bash
 python3 lab/run_matrix.py            # 全部
 python3 lab/run_matrix.py --only nginx --keep
 ```
 
-2026-12-04 結果：66/66 通過（`lab/results-20261204.json`；2026-12-03 的 59 案見 `lab/results-20261203.json`，2026-11-24 的 38 案見 `lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
+2026-12-04 結果：75/75 通過（`lab/results-20261204.json`，含 0.5.1 新增的 9 個 STARTTLS 案例；2026-12-03 的 59 案見 `lab/results-20261203.json`，2026-11-24 的 38 案見 `lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
 
 - Ubuntu 24.04 的 Apache 加上 `SSLOpenSSLConfCmd Groups X25519MLKEM768...` 時 `apachectl configtest` 仍回 Syntax OK，但啟動失敗。
 - OpenSSH 9.9 支援 mlkem768x25519 但預設仍把 sntrup761 排第一。
@@ -191,6 +191,8 @@ python3 lab/run_matrix.py --only nginx --keep
 - Traefik 3.8（Go 1.27.4）預設就接受 SecP384r1MLKEM1024；Caddy 2.11.9 的 curves 不認得這個名稱，寫入後無法啟動。
 - nginx、Apache、HAProxy 沿用 OpenSSL 3.5 預設群組時，TLS 1.3 只給 X25519／P-256 或只給 ffdhe2048 都能握手，TLS 1.2 也接受 ECDHE-ECDSA-CHACHA20-POLY1305 這類套件。套用 CNSA 嚴格設定後全部被拒，但 OpenSSL 3.5 的一般用戶端不送 SecP384r1MLKEM1024，會協商到沒有後量子保護的 secp384r1。
 - OpenSSH 10.6p2 的 `ssh-keygen -A` 會產生 ssh-mldsa44-ed25519 主機金鑰並預設提供；sshd_config 明確列出 HostKey 時要自己加上。OpenSSH 10.6 沒有 ML-KEM-1024 金鑰交換，也沒有 ML-DSA-87 主機金鑰，無法符合 CNSA 2.0。
+- Alpine 3.24 的 Postfix 3.11.8 預設 `tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT`，STARTTLS 會協商 ML-KEM；加固範本寫死 `X25519 prime256v1 secp384r1` 就失去。Postfix 會略過 OpenSSL 不認得的群組名稱，所以在 Ubuntu 24.04（OpenSSL 3.0）加上 X25519MLKEM768 不會報錯，仍只協商 X25519。
+- Dovecot 2.4.5 的 `ssl_curve_list` 預設空白，沿用 OpenSSL 3.5 的預設清單；Ubuntu 24.04 的 Dovecot 2.3 只協商 X25519。
 
 ## 測試
 

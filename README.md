@@ -174,15 +174,15 @@ The wording rules follow `extrahop-pqc-tls-readiness` from ExtraHop `agent-skill
 
 The knowledge base is in `pqc_doctor/remedies/*.toml`. Entries with `verified = false` are left out of recommendations (shown only with `--include-unverified`).
 
-`lab/run_matrix.py` starts 66 cases in a local docker network: for each piece of software, "old library or old version", "new version defaults", "classical list hard-coded" and "remediation snippet applied",
-plus checks that the snippet fails on OpenSSL 3.0, the CNSA 2.0 snippets, TLS 1.2 DHE detection, the weaker-option checks and OpenSSH 10.6 ML-DSA host keys. Re-run it after changing the knowledge base:
+`lab/run_matrix.py` starts 75 cases in a local docker network: for each piece of software, "old library or old version", "new version defaults", "classical list hard-coded" and "remediation snippet applied",
+plus checks that the snippet fails on OpenSSL 3.0, the CNSA 2.0 snippets, TLS 1.2 DHE detection, the weaker-option checks, OpenSSH 10.6 ML-DSA host keys, and Postfix and Dovecot over STARTTLS. Re-run it after changing the knowledge base:
 
 ```bash
 python3 lab/run_matrix.py            # everything
 python3 lab/run_matrix.py --only nginx --keep
 ```
 
-Result on 2026-12-04: 66/66 passed (`lab/results-20261204.json`; 59 cases on 2026-12-03 in `lab/results-20261203.json`, 38 cases on 2026-11-24 in `lab/results-20261124.json`). Pitfalls found during testing are written into the knowledge base, for example:
+Result on 2026-12-04: 75/75 passed (`lab/results-20261204.json`, including 9 STARTTLS cases added for 0.5.1; 59 cases on 2026-12-03 in `lab/results-20261203.json`, 38 cases on 2026-11-24 in `lab/results-20261124.json`). Pitfalls found during testing are written into the knowledge base, for example:
 
 - On Ubuntu 24.04, Apache with `SSLOpenSSLConfCmd Groups X25519MLKEM768...` still passes `apachectl configtest` with Syntax OK, but fails to start.
 - OpenSSH 9.9 supports mlkem768x25519 but still puts sntrup761 first by default.
@@ -193,6 +193,8 @@ Result on 2026-12-04: 66/66 passed (`lab/results-20261204.json`; 59 cases on 202
 - Traefik 3.8 (Go 1.27.4) accepts SecP384r1MLKEM1024 by default; Caddy 2.11.9's curves setting does not recognize the name and fails to start with it.
 - nginx, Apache and HAProxy with the OpenSSL 3.5 default groups accept a handshake offering only X25519/P-256 and one offering only ffdhe2048 in TLS 1.3, and TLS 1.2 suites such as ECDHE-ECDSA-CHACHA20-POLY1305. The strict CNSA settings reject all of these, but ordinary OpenSSL 3.5 clients then negotiate secp384r1 without post-quantum protection, because they do not offer SecP384r1MLKEM1024.
 - OpenSSH 10.6p2's `ssh-keygen -A` generates an ssh-mldsa44-ed25519 host key and offers it by default; when sshd_config lists HostKey explicitly, it has to be added by hand. OpenSSH 10.6 has neither ML-KEM-1024 key exchange nor ML-DSA-87 host keys, so it cannot meet CNSA 2.0.
+- Postfix 3.11.8 on Alpine 3.24 defaults to `tls_eecdh_auto_curves = ?X25519MLKEM768:DEFAULT` and negotiates ML-KEM over STARTTLS; a hardening template that pins `X25519 prime256v1 secp384r1` loses it. Postfix skips group names OpenSSL does not know, so on Ubuntu 24.04 (OpenSSL 3.0) adding X25519MLKEM768 raises no error and still negotiates X25519.
+- Dovecot 2.4.5 leaves `ssl_curve_list` empty and follows the OpenSSL 3.5 defaults; Ubuntu 24.04's Dovecot 2.3 negotiates X25519 only.
 
 ## Tests
 

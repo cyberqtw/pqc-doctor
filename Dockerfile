@@ -1,4 +1,4 @@
-FROM alpine:3.24
+FROM alpine:3.25
 LABEL org.opencontainers.image.source="https://github.com/cyberqtw/pqc-doctor" \
       org.opencontainers.image.description="Post-quantum (ML-KEM) checks for TLS and SSH, with lab-tested remediation advice" \
       org.opencontainers.image.licenses="Apache-2.0"

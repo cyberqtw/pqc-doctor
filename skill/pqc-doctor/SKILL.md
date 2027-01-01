@@ -26,6 +26,7 @@ description: 檢查網站、API、管理介面與 SSH 主機是否支援後量�
 - 主動掃描可以說「支援／不支援」，但要註明是掃描當下、從掃描位置看到的結果。被動分析（`analyze_pcap`）只能說「有觀察到／沒觀察到」。
 - `analyze_pcap` 的 `per_src`、`client_no_pq_by_src` 含來源 IP（內部設備位址），用來指出是哪台設備沒宣告 PQC；要寫成給外部看的報告時先問使用者，或以 `include_src: false` 重跑。
 - `kex = pqc_not_preferred`：伺服器支援 ML-KEM 但會選傳統群組，屬設定問題，不是函式庫問題。
+- `large_hello = true`：帶 ML-KEM 的 ClientHello 送出後逾時或中斷，較小的握手正常。只能說「疑似路徑上的設備或伺服器無法處理較大的 ClientHello」，不要說伺服器不支援 ML-KEM；建議從內網直接掃伺服器來分段排除。
 - `hrr = accepts_classical_share`：伺服器支援 ML-KEM，但用戶端只預送 X25519 時直接接受。這不是缺陷，只是被動盤點會誤判。
 - `hrr = inconclusive`：只提供 X25519 與 ML-KEM 時握手失敗，常見於只支援 NIST 曲線的伺服器，不要解讀為拒絕 PQC。
 - Kyber 草案群組（X25519Kyber768Draft00）與 ML-KEM 分開報告。

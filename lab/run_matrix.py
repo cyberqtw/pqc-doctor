@@ -2,10 +2,11 @@
 """修補驗證矩陣：每種軟體跑「舊版或舊函式庫、新版預設、寫死傳統清單、套用修補片段」，
 用 pqc-doctor 掃描並比對預期結果。只在本機 docker 網路內進行。
 
-用法：python3 lab/run_matrix.py [--keep] [--only nginx]
+用法：python3 lab/run_matrix.py [--keep] [--only nginx] [--jobs 4]
 """
 
 import argparse
+import concurrent.futures as cf
 import datetime as dt
 import json
 import pathlib
@@ -89,6 +90,7 @@ SWAN_LEGACY = "aes256-sha256-modp2048, 3des-sha1-modp1024"
 APK_SWAN = ("apk add -q --no-cache strongswan >/dev/null && (/usr/lib/strongswan/charon >/tmp/charon.log 2>&1 &) && sleep 3 "
             "&& swanctl --load-all --file /lab/swanctl.conf && exec tail -f /tmp/charon.log")
 APT_SWAN = ("(/usr/sbin/charon-systemd >/tmp/charon.log 2>&1 &) && sleep 3 && swanctl --load-all --file /lab/swanctl.conf{tail}")
+
 
 
 def case(name, remedy, kind, image, conf, include, expect, cmd=None, conf_path=None, extra=None, port=None, starttls=None, caps=()):
@@ -241,6 +243,11 @@ CASES = [
                                 # proposals = default 作為回應端仍接受 3DES／SHA-1；修補片段明確列出提案後不接受
                                 ("default-weak", "ike-legacy", SWAN_DEFAULT, "legacy:cipher"),
                                 ("snippet-weak", "ike-legacy", SWAN_SNIPPET, "legacy:none"))],
+
+    # ---- 2027-01-01：大型 ClientHello（0.7.0）----
+    # 同一台 OpenSSL 3.5 伺服器前放代理：超過 1400 位元組的交握紀錄不轉送（模擬只看第一個 TCP 區段的設備），與正常轉送的對照組
+    *[case(f"hello-proxy-{v}", "-", "tls", SCANNER, "hello_proxy.py", limit, exp, cmd=["python3", "/lab/hello_proxy.py"], conf_path="/lab/hello_proxy.py")
+      for v, limit, exp in (("drop", "1400", "large_hello"), ("pass", "0", "pqc_default"))],
 ]
 
 
@@ -298,7 +305,7 @@ def start(c):
         except subprocess.TimeoutExpired:
             sh(["docker", "rm", "-f", name], check=False)
             return {"exit": 0, "log": "still running after 8s"}
-    args += ["-d"]
+    args += ["-d", "--memory", "1g"]
     if c["cmd"]:
         args += ["--entrypoint", c["cmd"][0], c["image"], *c["cmd"][1:]]
     else:
@@ -337,6 +344,8 @@ def actual(c, res, ct):
     k = res["verdict"]["kex"]
     if k in ("unreachable", "scanner_error"):
         return k
+    if res["verdict"].get("large_hello"):
+        return "large_hello"
     if c["kind"] == "tls-cnsa2":
         return "cnsa2_kex_ok" if (res["verdict"].get("cnsa2") or {}).get("kex") else "cnsa2_kex_no"
     if c["kind"] == "tls-weak":
@@ -368,47 +377,51 @@ def logs(name):
     return (r.stdout + r.stderr)[-800:]
 
 
+def run_case(c, keep=False):
+    ct = start(c)
+    res = scan(c) if c["kind"] != "configtest" else None
+    got = actual(c, res, ct)
+    row = {"case": c["name"], "remedy": c["remedy"], "image": c["image"], "include": c["include"],
+           "expect": c["expect"], "got": got, "pass": got == c["expect"]}
+    if c["kind"].startswith("tls") and res and "modes" in res:
+        row["default_group"] = res["modes"]["default"].get("group")
+        if c["starttls"]:
+            row["software"] = (res.get("fingerprint") or {}).get("primary")
+            row["greeting"] = (res.get("fingerprint") or {}).get("greeting")
+        if "cnsa2_kex" in res["modes"]:
+            row["cnsa2_group"] = res["modes"]["cnsa2_kex"].get("group") or res["modes"]["cnsa2_kex"].get("error")
+        if c["kind"] == "tls-dhe":
+            row["tls12_dhe"] = res["modes"].get("tls12_dhe", {}).get("group")
+        if c["kind"] == "tls-weak":
+            row["weak_accepted"] = (res["verdict"].get("cnsa2") or {}).get("weak_accepted")
+    if is_ike_kind(c) and res:
+        row["chosen"] = res.get("chosen")
+        row["modes"] = {k: x.get("status") for k, x in (res.get("modes") or {}).items()}
+    if c["kind"].startswith("ssh") and res:
+        row["banner"] = res.get("banner")
+        row["server_kex_first"] = (res.get("server_kex") or [None])[0]
+        row["server_hostkeys"] = res.get("server_hostkeys")
+    if ct:
+        row["log"] = ct["log"]
+    if not row["pass"] and c["kind"] != "configtest":
+        row["log"] = logs(c["name"])
+    print(f"{'PASS' if row['pass'] else 'FAIL'}  {c['name']:32s} expect={c['expect']:18s} got={got}", flush=True)
+    if not keep:
+        sh(["docker", "rm", "-f", PREFIX + c["name"]], check=False)
+    return row
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--keep", action="store_true", help="保留容器以便除錯")
     ap.add_argument("--only", help="只跑名稱含此字串的案例")
+    ap.add_argument("--jobs", type=int, default=4, help="同時執行的案例數（每個案例一個服務容器加一個掃描容器）")
     a = ap.parse_args()
     cases = [c for c in CASES if not a.only or a.only in c["name"]]
     prepare()
-    rows = []
     try:
-        for c in cases:
-            ct = start(c)
-            res = scan(c) if c["kind"] != "configtest" else None
-            got = actual(c, res, ct)
-            row = {"case": c["name"], "remedy": c["remedy"], "image": c["image"], "include": c["include"],
-                   "expect": c["expect"], "got": got, "pass": got == c["expect"]}
-            if c["kind"].startswith("tls") and res and "modes" in res:
-                row["default_group"] = res["modes"]["default"].get("group")
-                if c["starttls"]:
-                    row["software"] = (res.get("fingerprint") or {}).get("primary")
-                    row["greeting"] = (res.get("fingerprint") or {}).get("greeting")
-                if "cnsa2_kex" in res["modes"]:
-                    row["cnsa2_group"] = res["modes"]["cnsa2_kex"].get("group") or res["modes"]["cnsa2_kex"].get("error")
-                if c["kind"] == "tls-dhe":
-                    row["tls12_dhe"] = res["modes"].get("tls12_dhe", {}).get("group")
-                if c["kind"] == "tls-weak":
-                    row["weak_accepted"] = (res["verdict"].get("cnsa2") or {}).get("weak_accepted")
-            if is_ike_kind(c) and res:
-                row["chosen"] = res.get("chosen")
-                row["modes"] = {k: x.get("status") for k, x in (res.get("modes") or {}).items()}
-            if c["kind"].startswith("ssh") and res:
-                row["banner"] = res.get("banner")
-                row["server_kex_first"] = (res.get("server_kex") or [None])[0]
-                row["server_hostkeys"] = res.get("server_hostkeys")
-            if ct:
-                row["log"] = ct["log"]
-            if not row["pass"] and c["kind"] != "configtest":
-                row["log"] = logs(c["name"])
-            rows.append(row)
-            print(f"{'PASS' if row['pass'] else 'FAIL'}  {c['name']:32s} expect={c['expect']:18s} got={got}", flush=True)
-            if not a.keep:
-                sh(["docker", "rm", "-f", PREFIX + c["name"]], check=False)
+        with cf.ThreadPoolExecutor(max_workers=max(1, a.jobs)) as ex:
+            rows = list(ex.map(lambda c: run_case(c, a.keep), cases))
     finally:
         if not a.keep:
             sh(["docker", "network", "rm", NET], check=False)

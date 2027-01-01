@@ -133,8 +133,11 @@ def from_greeting(line, cert=None):
             "greeting": line or None}
 
 
-def service(host, port, sni, cert=None, starttls=None):
-    """依服務種類推測軟體：HTTPS 看回應標頭，SMTP／IMAP／POP3／FTP 看明文歡迎訊息，其他只看憑證。"""
+def service(host, port, sni, cert=None, starttls=None, reachable=True):
+    """依服務種類推測軟體：HTTPS 看回應標頭，SMTP／IMAP／POP3／FTP 看明文歡迎訊息，其他只看憑證。
+    reachable=False（TCP 連不上）時不再連線，回傳同樣結構的空結果。"""
+    if not reachable:
+        return from_greeting("", cert) if starttls or port in NON_HTTP_TLS_PORTS else from_http("", cert)
     if starttls in GREETING_PROTOS:
         return from_greeting(_greeting(host, port), cert)
     if starttls or port in NON_HTTP_TLS_PORTS:

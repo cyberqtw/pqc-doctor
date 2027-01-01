@@ -2,10 +2,12 @@
 
 **繁體中文** | [English](README.md)
 
+[![ci](https://github.com/cyberqtw/pqc-doctor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cyberqtw/pqc-doctor/actions/workflows/ci.yml) [![self-check](https://github.com/cyberqtw/pqc-doctor/actions/workflows/self-check.yml/badge.svg?branch=main)](https://github.com/cyberqtw/pqc-doctor/actions/workflows/self-check.yml)
+
 檢查 TLS 與 SSH 服務是否支援後量子金鑰交換（ML-KEM），依偵測到的伺服器軟體給出**經 lab 實測**的修補步驟，並提供驗證指令。
 也能產出 NSA 2026-12-02 公告〈Immediate Actions to Push Toward Post-Quantum〉要求的演算法盤點表，並選擇性檢查 CNSA 2.0。
 
-狀態：v0.5.0（結果對應 NSA 六步指引並給出處置分類；盤點表加上憑證到期日、負責人與優先順序欄位；`--profile cnsa2` 加查弱曲線、ffdhe、非 CNSA 1.0 的 TLS 1.2 套件與 TLS 1.0／1.1；被動分析涵蓋 SSH KEXINIT 與 QUIC；CLI 與 MCP 伺服器的容器映像發布到 GHCR）。授權 Apache-2.0。
+狀態：v0.7.0（各握手模式平行進行，連不上的目標約 10 秒就回報；只有帶 ML-KEM 的 ClientHello 才中斷的連線會另外標示；GitHub Action 會寫出工作摘要）。先前版本的內容見 [Releases](https://github.com/cyberqtw/pqc-doctor/releases)。授權 Apache-2.0。
 
 - 線上檢測：https://pqc.cyberq.tw/ （不用安裝，一次檢查一個網域的 443 埠；即本專案的 `serve --public`，由 CyberQ 賽博客營運）
 - 容器映像：`ghcr.io/cyberqtw/pqc-doctor`（amd64 與 arm64，每個版本 tag 由 `.github/workflows/image.yml` 建置）。`X.Y.Z` 標籤不會變動；`latest`、`X.Y` 與 `X.Y.Z-YYYYMMDD` 每月 1 日以最新版本重建（`image-refresh.yml`），帶入 Alpine 的安全更新
@@ -102,16 +104,16 @@ jobs:
   pqc:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: cyberqtw/pqc-doctor@v0.6.3
+      - uses: actions/checkout@v7
+      - uses: cyberqtw/pqc-doctor@v0.7.0
         with:
           args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: {name: pqc-doctor, path: pqc-doctor-out}
 ```
 
-repo 以唯讀方式掛在 `/work`，報告寫到 `output-dir`（預設 `pqc-doctor-out`）。參數只依空白切分。只想在變差時失敗，可保留上次的 `--json` 報告，再加一步 `diff old.json new.json --fail-on regressed`。GitHub 代管的 runner 只連得到公開目標，內部服務請用自架 runner。
+repo 以唯讀方式掛在 `/work`，報告寫到 `output-dir`（預設 `pqc-doctor-out`）。參數只依空白切分。0.7.0 起 `scan`、`ssh`、`ike`、`diff` 的 Markdown 報告也會寫進工作摘要（目標名稱不宜公開時用 `summary: false` 關閉），並提供 `exit-code` 與 `report-dir` 兩個 outputs 給後續步驟。只想在變差時失敗，可保留上次的 `--json` 報告，再加一步 `diff old.json new.json --fail-on regressed`。GitHub 代管的 runner 只連得到公開目標，內部服務請用自架 runner。
 
 ### 公開模式（`serve --public`）
 
@@ -130,7 +132,7 @@ repo 以唯讀方式掛在 `/work`，報告寫到 `output-dir`（預設 `pqc-doc
 | 稽核紀錄 | `--audit-dir`，每天一個 JSONL（時間、來源 IP、網域、設定檔、狀態碼、原因或結果），保存 `--retention-days` 天（預設 30） |
 | 語言 | 依瀏覽器 Accept-Language：中文（繁體、簡體）顯示繁體中文，其他語言一律英文；頁面右上角可切換（`?lang=zh`、`?lang=en`）。報告、錯誤訊息與修補建議都有英文版（修補知識庫各條目的 `[en]` 表格） |
 | 版面與品牌 | 每頁有頁首（語言切換、GitHub 連結）與頁尾（GitHub、條款、版本）。`--brand-name`、`--brand-url` 在頁首頁尾顯示營運者並連回其網站；`--brand-dir` 目錄放 `logo.(png\|jpg\|webp)`（頁首與 favicon）與 `og.png`（1200×630 社群預覽圖，可用 `site/make_og.py` 產生），由 `/static/<檔名>` 提供；`--public-url https://pqc.example.com` 讓 og:url、og:image 用絕對網址。素材不在 repo 內，未設定就不顯示 |
-| 其他 | 只接受 POST 表單；GET 與 HEAD 可用於首頁、條款與靜態檔；`--base-path /pqc` 可掛在子路徑；條款與隱私說明在 `/terms`，聯絡方式由 `--contact` 設定；`--research-ua "<User-Agent>"` 會加上 `/research` 頁，說明營運者的每週研究量測、顯示該 User-Agent 與退出方式；HTTP 請求的 User-Agent 為 `pqc-doctor/<版本> (+https://github.com/cyberqtw/pqc-doctor)` |
+| 其他 | 只接受 POST 表單；GET 與 HEAD 可用於首頁、條款與靜態檔；`--base-path /pqc` 可掛在子路徑；條款與隱私說明在 `/terms`，聯絡方式由 `--contact` 設定；有設 `--public-url` 時另外提供 `/robots.txt`、`/sitemap.xml` 與 `/.well-known/security.txt`，網址為 https 時送出 HSTS；`--research-ua "<User-Agent>"` 會加上 `/research` 頁，說明營運者的每週研究量測、顯示該 User-Agent 與退出方式；HTTP 請求的 User-Agent 為 `pqc-doctor/<版本> (+https://github.com/cyberqtw/pqc-doctor)` |
 
 ```bash
 docker run -d -p 127.0.0.1:8792:8792 -e PQC_TURNSTILE_SECRET=<secret> -v $PWD/audit:/audit \
@@ -150,6 +152,7 @@ docker run -d -p 127.0.0.1:8792:8792 -e PQC_TURNSTILE_SECRET=<secret> -v $PWD/au
 | `verdict.kex` | `pqc_default` 預設協商 ML-KEM／`pqc_not_preferred` 支援但伺服器選傳統／`pqc_supported` 支援但預設模式握手失敗／`draft_kyber`／`no_pqc`／`unreachable` |
 | `verdict.protocol_floor` | `tls13`／`tls12`（TLS 1.2 無法承載混合群組） |
 | `verdict.hrr` | `upgrade_via_hrr`／`accepts_classical_share`（支援但不回 HRR，被動盤點會誤判）／`inconclusive`／`n/a` |
+| `verdict.large_hello` | 0.7.0 起，帶 ML-KEM 的握手逾時或在沒有 TLS alert 的情況下中斷、較小的握手卻成功，且重試後相同時為 `true`。疑似路徑上的設備或伺服器無法處理拆成多個 TCP 區段的 ClientHello。`verdict.kex` 仍是 `no_pqc`，finding 以 `large_hello` 取代 `no_mlkem` |
 | SSH `verdict.kex` | `pqc_mlkem`／`pqc_sntrup_only`／`no_pqc` |
 | SSH `verdict.hostkey` | `pqc`（提供 ssh-mldsa44-ed25519）／`transitional`／`flagged` |
 | `verdict.inventory.non_cnsa` | CNSA 1.0 與 2.0 都未核准的項目清單 |
@@ -179,15 +182,16 @@ CNSA 2.0 另外要求 ML-KEM-1024，只在 `--profile cnsa2` 時檢查。
 
 知識庫在 `pqc_doctor/remedies/*.toml`。`verified = false` 的條目不會出現在建議中（`--include-unverified` 才顯示）。
 
-`lab/run_matrix.py` 在本機 docker 網路內啟動 84 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
+`lab/run_matrix.py` 在本機 docker 網路內啟動 86 個案例：每種軟體都有「舊函式庫或舊版」、「新版預設」、「寫死傳統清單」、「套用修補片段」，
 另外驗證在 OpenSSL 3.0 上套用片段會失敗，以及 CNSA 2.0 片段、TLS 1.2 DHE 偵測、弱選項檢查、OpenSSH 10.6 ML-DSA 主機金鑰，STARTTLS 的 Postfix 與 Dovecot，以及 strongSwan 的 IKEv2。修改知識庫後必須重跑：
 
 ```bash
 python3 lab/run_matrix.py            # 全部
 python3 lab/run_matrix.py --only nginx --keep
+python3 lab/run_matrix.py --jobs 8   # 案例平行執行，預設同時 4 個
 ```
 
-2026-12-04 結果：84/84 通過（`lab/results-20261204.json`，含 0.5.1 新增的 9 個 STARTTLS 案例與 0.6.0 新增的 9 個 strongSwan IKEv2 案例；2026-12-03 的 59 案見 `lab/results-20261203.json`，2026-11-24 的 38 案見 `lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
+2027-01-01 結果：86/86 通過（`lab/results-20270101.json`，含 0.7.0 新增的兩個大型 ClientHello 案例；2026-12-04 的 84 案在 `lab/results-20261204.json`，含 0.5.1 新增的 9 個 STARTTLS 案例與 0.6.0 新增的 9 個 strongSwan IKEv2 案例；2026-12-03 的 59 案見 `lab/results-20261203.json`，2026-11-24 的 38 案見 `lab/results-20261124.json`）。實測中發現的陷阱已寫入知識庫，例如：
 
 - Ubuntu 24.04 的 Apache 加上 `SSLOpenSSLConfCmd Groups X25519MLKEM768...` 時 `apachectl configtest` 仍回 Syntax OK，但啟動失敗。
 - OpenSSH 9.9 支援 mlkem768x25519 但預設仍把 sntrup761 排第一。

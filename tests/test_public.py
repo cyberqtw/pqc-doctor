@@ -338,7 +338,7 @@ class LangTests(HTTPTests):
         self.assertIn("5 to 11 TLS handshakes", body)
         st, body, _ = self.req("GET", "/pqc/?lang=zh")
         self.assertIn('href="https://cyberqtw.github.io/pqc-doctor/mcp.html"><b>MCP 伺服器', body)
-        self.assertEqual(body.split('<div class="more">')[1].split("</div>")[0].count("<a "), 3)
+        self.assertEqual(body.split('<div class="more">')[1].split("</div>")[0].count("<a "), 4)
         self.assertIn("5 到 11 次 TLS 握手", body)
         for lang in ("zh", "en"):
             st, body, _ = self.req("GET", f"/pqc/terms?lang={lang}")
@@ -457,6 +457,44 @@ class BrandTests(HTTPTests):
             self.assertGreater(int(h["Content-Length"]), 0, p)
         self.assertEqual(self.req("HEAD", "/pqc/scan")[0], 405)
         self.assertEqual(self.scans, [])
+
+    def test_discovery_files(self):
+        st, body, h = self.req("GET", "/pqc/robots.txt")
+        self.assertEqual(st, 200)
+        self.assertIn("Sitemap: https://pqc.example.org/pqc/sitemap.xml", body)
+        self.assertIn("Disallow: /pqc/scan", body)
+        st, body, h = self.req("GET", "/pqc/sitemap.xml")
+        locs = re.findall(r"<loc>([^<]+)</loc>", body)
+        self.assertEqual(len(locs), 6)
+        self.assertIn("https://pqc.example.org/pqc/research?lang=en", locs)
+        st, body, h = self.req("GET", "/pqc/.well-known/security.txt")
+        self.assertEqual((st, h["Content-Type"]), (200, "text/plain; charset=utf-8"))
+        self.assertIn("Contact: mailto:abuse@example.org\n", body)
+        self.assertRegex(body, r"Expires: \d{4}-\d\d-\d\dT00:00:00Z\n")
+        self.pub.contact = ""
+        self.assertEqual(self.req("GET", "/pqc/.well-known/security.txt")[0], 404)
+        self.pub.public_url = ""
+        for p in ("robots.txt", "sitemap.xml", ".well-known/security.txt"):
+            self.assertEqual(self.req("GET", "/pqc/" + p)[0], 404, p)
+
+    def test_canonical_noindex_hsts(self):
+        paths = {"home": "", "terms": "terms", "research": "research"}
+        for lang, kind, (st, body, h) in self.pages():
+            with self.subTest(lang=lang, kind=kind):
+                self.assertEqual(h["Strict-Transport-Security"], "max-age=31536000")
+                self.assertEqual('<meta name="robots" content="noindex">' in body, kind not in paths)
+                self.assertEqual('rel="canonical"' in body, kind in paths)
+                if kind in paths:
+                    url = f"https://pqc.example.org/pqc/{paths[kind]}"
+                    self.assertIn(f'<link rel="canonical" href="{url}?lang={lang}">', body)
+                    self.assertIn(f'hreflang="x-default" href="{url}">', body)
+        self.pub.public_url = "http://127.0.0.1"
+        self.assertNotIn("Strict-Transport-Security", self.req("GET", "/pqc/")[2])
+
+    def test_action_card(self):
+        for lang in ("zh", "en"):
+            self.assertIn('<a href="https://github.com/marketplace/actions/pqc-doctor"><b>GitHub Action',
+                          self.req("GET", f"/pqc/?lang={lang}")[1])
 
     def test_load_brand_limits(self):
         pathlib.Path(self.brand.name, "og.png").write_bytes(b"x" * (web.ASSET_MAX + 1))

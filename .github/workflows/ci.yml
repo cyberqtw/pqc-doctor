@@ -1,0 +1,61 @@
+name: ci
+
+# 每個分支與 PR 都跑。main 的 ruleset 要求 test 通過：先推工作分支，通過後才能快轉 main。
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Unit tests
+        run: python3 -m unittest discover -s tests
+      - name: Build image
+        run: docker build -t pqc-doctor:ci .
+      - name: Unit tests in the image
+        run: docker run --rm -v "$PWD:/src:ro" -w /src -e PYTHONPATH=/src --entrypoint python3 pqc-doctor:ci -m unittest discover -s tests
+
+  # 依賴外部網路，不列入必過檢查
+  action-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: docker build -t pqc-doctor:ci .
+      - id: pass
+        uses: ./
+        with:
+          image: pqc-doctor:ci
+          args: scan pqc.cyberq.tw --fail-on no-mlkem --json pass.json
+      - id: gate
+        continue-on-error: true
+        uses: ./
+        with:
+          image: pqc-doctor:ci
+          args: scan pqc.cyberq.tw --fail-on cert-days=9999
+      - name: Check outputs
+        env:
+          PASS: ${{ steps.pass.outputs.exit-code }}
+          GATE: ${{ steps.gate.outputs.exit-code }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+          DIR: ${{ steps.pass.outputs.report-dir }}
+        run: |
+          test "$PASS" = 0
+          test "$GATE" = 3
+          test "$GATE_OUTCOME" = failure
+          test -s "$DIR/pass.json"

@@ -47,7 +47,7 @@ ACTION = {
 # finding 代碼對應的步驟；不在表內的（無法連線、暫時性錯誤等）不對應任何步驟
 FINDING_STEP = {
     "behind_cdn": 1,
-    "tls12_floor": 2, "no_mlkem": 2, "not_preferred": 2, "draft_kyber": 2, "legacy_dhe_weak": 2, "legacy_dhe": 2,
+    "tls12_floor": 2, "no_mlkem": 2, "large_hello": 2, "not_preferred": 2, "draft_kyber": 2, "legacy_dhe_weak": 2, "legacy_dhe": 2,
     "cnsa2_kex": 2, "cnsa2_cipher": 2, "cnsa_weak_ec": 2, "cnsa_ffdhe": 2, "cnsa_tls12": 2, "legacy_proto": 2,
     "chain_non_cnsa": 3,
     "cert_non_cnsa": 4, "cert_transitional": 4, "weak_rsa": 4, "cnsa2_cert_cnsa1": 4, "cnsa2_cert": 4,
@@ -58,7 +58,7 @@ FINDING_STEP = {
 }
 
 _MITIGATE = {"weak_rsa", "legacy_dhe_weak", "ssh_legacy_only", "ike_legacy_only"}
-_UPGRADE = {"no_mlkem", "draft_kyber", "tls12_floor", "ssh_no_pqc", "sntrup_only", "cnsa2_ssh_kex", "ike_no_pqc"}
+_UPGRADE = {"no_mlkem", "large_hello", "draft_kyber", "tls12_floor", "ssh_no_pqc", "sntrup_only", "cnsa2_ssh_kex", "ike_no_pqc"}
 _ENABLE = {"not_preferred", "legacy_dhe", "cnsa2_kex", "cnsa2_cipher", "cnsa_weak_ec", "cnsa_ffdhe", "cnsa_tls12", "legacy_proto",
            "ike_legacy", "ike_legacy_cipher", "cnsa2_ike_kex"}
 _REISSUE = {"cert_non_cnsa", "ssh_hostkey_non_cnsa", "cnsa2_cert", "cnsa2_ssh_hostkey"}

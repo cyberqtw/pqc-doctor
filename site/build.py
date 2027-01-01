@@ -22,6 +22,7 @@ from pqc_doctor import __version__, i18n, nsa, remedies, report, web  # noqa: E4
 HERE = pathlib.Path(__file__).resolve().parent
 REPO = "https://github.com/cyberqtw/pqc-doctor"
 ONLINE = "https://pqc.cyberq.tw/"
+SITE = web.PAGES_URL
 IMAGE = "ghcr.io/cyberqtw/pqc-doctor"
 CSP = ("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; "
        "connect-src 'none'; form-action 'none'; base-uri 'none'")
@@ -71,12 +72,16 @@ def page(title, body, path, lang="zh", scripts=()):
              ("guidance.html", t["guidance"]), ("mcp.html", t["mcp"])]
     cur = "remedies/index.html" if path.startswith("remedies/") else path
     cur_attr = " aria-current='page'"
+    public = "" if path == "index.html" else path.removesuffix("index.html")
+    zh_url, en_url = SITE + public, SITE + "en/" + public
+    alternates = (f"<link rel='canonical' href='{en_url if lang == 'en' else zh_url}'><link rel='alternate' hreflang='zh-Hant' href='{zh_url}'>"
+                  f"<link rel='alternate' hreflang='en' href='{en_url}'>")
     nav = "".join(f"<a href='{up}{href}'{cur_attr if href == cur else ''}>{label}</a>" for href, label in links)
     return (f"<!doctype html><html lang='{t['hl']}'><head><meta charset='utf-8'>"
             f"<meta name='viewport' content='width=device-width,initial-scale=1'>"
             f"<meta http-equiv='Content-Security-Policy' content=\"{CSP}\">"
             f"<meta name='referrer' content='no-referrer'>"
-            f"<title>{e(title)}{t['sep']}pqc-doctor</title><link rel='icon' href='{asset}logo.svg' type='image/svg+xml'>"
+            f"<title>{e(title)}{t['sep']}pqc-doctor</title><link rel='icon' href='{asset}logo.svg' type='image/svg+xml'>{alternates}"
             f"<link rel='stylesheet' href='{asset}site.css'>{js}</head><body>"
             f"<header class='top'><div class='wrap'><a class='brand' href='{up}index.html'>"
             f"<img src='{asset}logo.svg' alt='' width='40' height='40'><span>pqc-doctor</span></a>"

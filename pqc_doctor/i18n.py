@@ -93,10 +93,14 @@ NSA_NOTE = "The NSA December 2026 advisory asks organizations to inventory these
 CDN_NOTE = " This is the CDN edge certificate; its key type is chosen by the CDN."
 
 FINDING = {
-    "unreachable": "No handshake succeeded in any of the four modes: {err}",
+    "unreachable": "No handshake succeeded in any mode: {err}",
+    "tcp_unreachable": "The TCP connection failed, so no TLS handshake was attempted: {err}",
     "no_sni": "Scanned by IP without SNI. Some servers (for example Caddy or multi-site nginx) return an internal error without SNI; put the domain name in SNI and try again.",
     "tls12_floor": "The server only negotiates TLS 1.2. TLS 1.2 cannot carry hybrid ML-KEM groups; upgrade to TLS 1.3 first.",
     "no_mlkem": "TLS 1.3 is enabled but X25519MLKEM768 is not accepted. Usually the TLS library is too old (before OpenSSL 3.5 or Go 1.24) or the group list is hard-coded. Hybrid key exchange groups are defined in RFC 10024.",
+    "large_hello": "Connections that send a ClientHello with an ML-KEM key share time out or are closed without a TLS alert, while the smaller classical ClientHello completes the handshake; a retry gave the same result. "
+                   "A firewall, load balancer, TLS inspection device on the path, or the server itself, probably cannot handle a ClientHello split across several TCP segments (about 1.5 KB), so it is not possible to tell whether the server supports ML-KEM. "
+                   "Browsers that already send ML-KEM by default may also fail to connect or be slow; check the firmware and settings of these devices first.",
     "not_preferred": "The handshake works when only ML-KEM is offered, but the server picks a classical group when the client offers both. Check the server-side group preference order.",
     "default_failed": "The default-mode handshake failed ({err}), but it works when only ML-KEM is offered. This is usually transient; scan again to confirm the server's preference.",
     "draft_kyber": "Negotiated the Kyber draft group (0x6399), which is not FIPS 203 ML-KEM. Clients are removing support for it.",
@@ -161,7 +165,7 @@ def finding(f):
     """英文訊息；沒有對應或缺少參數時退回原本的中文。"""
     code = f.get("code")
     a = dict(f.get("args") or {})
-    if code == "unreachable" and a.get("proto") in ("ssh", "ike"):
+    if code == "unreachable" and a.get("proto") in ("ssh", "ike", "tcp"):
         code = f"{a['proto']}_unreachable"
     tpl = FINDING.get(code)
     if not tpl:

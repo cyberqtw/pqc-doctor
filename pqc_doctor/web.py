@@ -11,6 +11,7 @@
 - 只允許白名單埠；限制每個來源的次數與全域同時掃描數。
 """
 
+import datetime as dt
 import html
 import http.cookies
 import ipaddress
@@ -152,6 +153,10 @@ class Limiter:
 
 REPO_URL = "https://github.com/cyberqtw/pqc-doctor"
 PAGES_URL = "https://cyberqtw.github.io/pqc-doctor/"
+ACTION_URL = "https://github.com/marketplace/actions/pqc-doctor"
+HSTS = "max-age=31536000"  # 只宣告本主機，不含子網域
+SECURITY_TXT_DAYS = 180
+SEM_WAIT = 30  # 公開模式等待檢測名額的秒數；加上檢測本身要低於反向代理的逾時（Cloudflare 約 100 秒）
 ASSET_MAX = 1 << 20
 ASSET_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
 OG_SIZE = (1200, 630)
@@ -296,8 +301,9 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <div><h3>修補建議</h3><p>推測伺服器軟體（nginx、Apache、HAProxy、Caddy、Node.js、Java 等），只給 lab 實測過的設定。</p></div></div>
 <div class="more"><a href="{repo}"><b>開源 CLI →</b><span>要掃描內部主機、IP、SSH 或大量目標，請使用開源 CLI（GitHub）。</span></a>
 <a href="{pages}mcp.html"><b>MCP 伺服器 →</b><span>讓 Claude 等 AI 代理人在你的環境直接掃描 TLS 與 SSH，並查詢修補步驟。</span></a>
-<a href="{pages}"><b>專案網站 →</b><span>修補知識庫、報告檢視器與實測教學。</span></a></div>
-<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 11 次 TLS 握手並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>""",
+<a href="{pages}"><b>專案網站 →</b><span>修補知識庫、報告檢視器與實測教學。</span></a>
+<a href="{action}"><b>GitHub Action →</b><span>在 CI 或排程中定期檢查，失去 ML-KEM 或憑證快到期時讓工作流程失敗。</span></a></div>
+<p class="mut">每次檢測會對該網域的 443 埠進行 5 到 11 次 TLS 握手（連線中斷時會重試）並讀取 HTTP 回應標頭，不送出其他資料、不嘗試登入。同一網域的結果快取 15 分鐘。使用前請閱讀<a href="{base}/terms?lang=zh">使用條款與隱私說明</a>。</p>""",
 "en": """<section class="hero"><h1>Is your website post-quantum ready?</h1>
 <p class="lead">Checks whether a website's TLS supports post-quantum key exchange (ML-KEM), and gives lab-tested remediation advice for the server software. Only port 443 of a domain name can be checked. Please only check websites you are authorized to test.</p></section>
 <div class="panel"><form action="{base}/scan" method="post" data-pqc><input type="hidden" name="lang" value="en">
@@ -309,14 +315,15 @@ HOME = {"zh": """<section class="hero"><h1>網站支援後量子加密了嗎？<
 <div><h3>Remediation</h3><p>Guesses the server software (nginx, Apache, HAProxy, Caddy, Node.js, Java and more) and only gives settings verified in the lab.</p></div></div>
 <div class="more"><a href="{repo}"><b>Open-source CLI →</b><span>To scan internal hosts, IP addresses, SSH or many targets, use the open-source CLI (GitHub).</span></a>
 <a href="{pages}mcp.html"><b>MCP server →</b><span>Let AI agents such as Claude scan TLS and SSH in your own environment and look up remediation steps.</span></a>
-<a href="{pages}"><b>Project site →</b><span>Remediation knowledge base, report viewer and field test guide.</span></a></div>
-<p class="mut">Each check performs 5 to 11 TLS handshakes with port 443 of the domain and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>"""}
+<a href="{pages}"><b>Project site →</b><span>Remediation knowledge base, report viewer and field test guide.</span></a>
+<a href="{action}"><b>GitHub Action →</b><span>Check on a schedule or in CI, and fail the workflow when ML-KEM is lost or a certificate is about to expire.</span></a></div>
+<p class="mut">Each check performs 5 to 11 TLS handshakes with port 443 of the domain (retried if a connection is closed) and reads the HTTP response headers. Nothing else is sent and no login is attempted. Results for the same domain are cached for 15 minutes. Please read the <a href="{base}/terms?lang=en">terms of use and privacy notice</a> before use.</p>"""}
 
 # 聯絡信箱包在 email_off 註解裡：Cloudflare 的 Email Obfuscation 會改寫信箱，解碼腳本又會被本頁 CSP 擋下
 TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>使用條款與隱私說明</h1>
 <h2>用途與限制</h2><ul>
 <li>本服務檢查網站的 TLS 是否支援後量子金鑰交換，並提供修補建議。請只檢測你擁有或已獲授權檢測的網站。</li>
-<li>每次檢測對該網域的 443 埠進行 5 到 11 次 TLS 握手並讀取 HTTP 回應標頭（User-Agent 標示為 pqc-doctor），不送出其他資料、不嘗試登入。</li>
+<li>每次檢測對該網域的 443 埠進行 5 到 11 次 TLS 握手（連線中斷時會重試）並讀取 HTTP 回應標頭（User-Agent 標示為 pqc-doctor），不送出其他資料、不嘗試登入。</li>
 <li>每個來源每 10 分鐘最多 {ip10} 次、每天最多 {ipday} 次（讀取快取結果與查不到位址的網域不計）；同一網域每天最多實際檢測 {tday} 次，結果快取 15 分鐘。</li>
 <li>檢測結果只顯示給提出請求的人，本服務不公開任何檢測紀錄。</li>
 <li>結果代表檢測當下、從本服務位置看到的狀態，僅供參考。</li></ul>
@@ -328,7 +335,7 @@ TERMS = {"zh": """<p class="back"><a href="{base}/?lang=zh">返回</a></p><h1>�
 "en": """<p class="back"><a href="{base}/?lang=en">Back</a></p><h1>Terms of use and privacy notice</h1>
 <h2>Purpose and limits</h2><ul>
 <li>This service checks whether a website's TLS supports post-quantum key exchange and gives remediation advice. Only check websites you own or are authorized to test.</li>
-<li>Each check performs 5 to 11 TLS handshakes with port 443 of the domain and reads the HTTP response headers (User-Agent identifies as pqc-doctor). Nothing else is sent and no login is attempted.</li>
+<li>Each check performs 5 to 11 TLS handshakes with port 443 of the domain (retried if a connection is closed) and reads the HTTP response headers (User-Agent identifies as pqc-doctor). Nothing else is sent and no login is attempted.</li>
 <li>Each source may run at most {ip10} checks per 10 minutes and {ipday} per day (cached results and domains that cannot be resolved do not count); each domain is actually scanned at most {tday} times per day, and results are cached for 15 minutes.</li>
 <li>Results are shown only to the person who requested them. This service does not publish any scan records.</li>
 <li>Results reflect what was seen at scan time from this service's location and are for reference only.</li></ul>
@@ -422,6 +429,8 @@ def make_handler(policy, limiter, pub=None):
             self.send_header("Cache-Control", cache)
             self.send_header("Vary", "Accept-Language")
             self.send_header("Content-Security-Policy", CSP_PUBLIC if pub else CSP_INTERNAL)
+            if pub and pub.public_url.startswith("https://"):
+                self.send_header("Strict-Transport-Security", HSTS)
             for k, v in (extra or {}).items():
                 self.send_header(k, v)
             cookie, self._set_cookie = getattr(self, "_set_cookie", None), None
@@ -433,8 +442,8 @@ def make_handler(policy, limiter, pub=None):
 
         # ---- 公開模式版面 ----
 
-        def _shell(self, lang, title, body, path="/", turnstile=False):
-            """公開模式的完整頁面：head（og／icon）、頁首、內容、頁尾。"""
+        def _shell(self, lang, title, body, path="/", turnstile=False, index=False):
+            """公開模式的完整頁面：head（og／icon）、頁首、內容、頁尾。index=False（報告與錯誤頁）不讓搜尋引擎收錄。"""
             t = TXT[lang]
             e = lambda s: html.escape(s, quote=True)  # noqa: E731
             brand = pub.brand_name
@@ -447,6 +456,12 @@ def make_handler(policy, limiter, pub=None):
                     f'<meta property="og:locale" content="{t["locale"]}"><meta property="og:locale:alternate" content="{t["alt_locale"]}">']
             if brand:
                 head.append(f'<meta property="og:site_name" content="{e(brand)}">')
+            if not index:
+                head.append('<meta name="robots" content="noindex">')
+            elif pub.public_url:
+                url = e(pub.public_url + base + path)
+                head.append(f'<link rel="canonical" href="{url}?lang={lang}"><link rel="alternate" hreflang="zh-Hant" href="{url}?lang=zh">'
+                            f'<link rel="alternate" hreflang="en" href="{url}?lang=en"><link rel="alternate" hreflang="x-default" href="{url}">')
             if pub.public_url:
                 head.append(f'<meta property="og:url" content="{e(pub.public_url + base + path)}">')
                 if "og" in pub.assets:
@@ -510,9 +525,9 @@ def make_handler(policy, limiter, pub=None):
                 button = f'<button data-label="{b["label"]}" data-busy="{b["busy"]}">{b["label"]}</button>'
             else:
                 button = f'<button>{b["label"]}</button>'
-            body = HOME[lang].format(base=ebase, button=button, turnstile_div=div, repo=REPO_URL,
+            body = HOME[lang].format(base=ebase, button=button, turnstile_div=div, repo=REPO_URL, action=ACTION_URL,
                                      pages=PAGES_URL + ("en/" if lang == "en" else ""))
-            return self._shell(lang, TXT[lang]["name"], body, "/", turnstile=need_ts)
+            return self._shell(lang, TXT[lang]["name"], body, "/", turnstile=need_ts, index=True)
 
         def _terms_page(self, lang):
             g = pub.guard
@@ -522,14 +537,14 @@ def make_handler(policy, limiter, pub=None):
                                       pass_note=PASS_NOTE[lang].format(pass_min=g.pass_ttl // 60) if g.pass_ttl > 0 else "",
                                       research_note=RESEARCH_NOTE[lang].format(base=ebase) if pub.research_ua else "")
             title = "Terms of use and privacy notice" if lang == "en" else "使用條款與隱私說明"
-            return self._shell(lang, f"{title}{TXT[lang]['sep']}{TXT[lang]['name']}", body, "/terms")
+            return self._shell(lang, f"{title}{TXT[lang]['sep']}{TXT[lang]['name']}", body, "/terms", index=True)
 
         def _research_page(self, lang):
             unset = "(not set)" if lang == "en" else "（未設定）"
             body = RESEARCH[lang].format(base=ebase, ua=html.escape(pub.research_ua), contact=html.escape(pub.contact or unset),
                                          repo=REPO_URL)
             title = "Research scans" if lang == "en" else "研究量測說明"
-            return self._shell(lang, f"{title}{TXT[lang]['sep']}{TXT[lang]['name']}", body, "/research")
+            return self._shell(lang, f"{title}{TXT[lang]['sep']}{TXT[lang]['name']}", body, "/research", index=True)
 
         # ---- 共用 ----
 
@@ -590,6 +605,31 @@ def make_handler(policy, limiter, pub=None):
                     return True
             return False
 
+        def _well_known(self, path):
+            """robots.txt、sitemap.xml、security.txt：需要 --public-url；security.txt 另外需要 --contact。回傳內容與型別，沒有就回 None。"""
+            root = pub.public_url + base
+            if not pub.public_url:
+                return None
+            if path == "/robots.txt":
+                return (f"User-agent: *\nAllow: /\nDisallow: {base}/scan\nDisallow: {base}/api/\n\nSitemap: {root}/sitemap.xml\n",
+                        "text/plain; charset=utf-8")
+            if path == "/sitemap.xml":
+                pages = ["/", "/terms"] + (["/research"] if pub.research_ua else [])
+                langs = (("zh-Hant", "?lang=zh"), ("en", "?lang=en"), ("x-default", ""))
+                urls = []
+                for p in pages:
+                    loc = html.escape(root + p, quote=True)
+                    alt = "".join(f'<xhtml:link rel="alternate" hreflang="{hl}" href="{loc}{q}"/>' for hl, q in langs)
+                    urls += [f"<url><loc>{loc}{q}</loc>{alt}</url>" for q in ("?lang=zh", "?lang=en")]
+                return ('<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" '
+                        'xmlns:xhtml="http://www.w3.org/1999/xhtml">' + "".join(urls) + "</urlset>\n", "application/xml; charset=utf-8")
+            if path == "/.well-known/security.txt" and pub.contact:
+                contact = pub.contact if "://" in pub.contact else f"mailto:{pub.contact}"
+                exp = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=SECURITY_TXT_DAYS)).strftime("%Y-%m-%dT00:00:00Z")
+                return (f"Contact: {contact}\nExpires: {exp}\nPreferred-Languages: zh, en\n"
+                        f"Canonical: {root}/.well-known/security.txt\nPolicy: {REPO_URL}/security/policy\n", "text/plain; charset=utf-8")
+            return None
+
         def do_HEAD(self):
             path, _ = self._route()
             self.head_only = True
@@ -617,6 +657,9 @@ def make_handler(policy, limiter, pub=None):
                     if not self._asset(path):
                         return self._error(404, "not found", True)
                     return
+                known = self._well_known(path)
+                if known:
+                    return self._send(200, *known)
                 if path in ("/scan", "/api/scan"):
                     return self._error(405, "請從首頁的表單送出檢測", path == "/api/scan", lang, "method")
                 return self._error(404, "not found", True)
@@ -718,7 +761,7 @@ def make_handler(policy, limiter, pub=None):
                             g.refund(ip)
                         raise public.Rejected(400, "resolve_" + kind, str(e))
                     g.reserve(host)
-                    if not limiter.sem.acquire(timeout=60):
+                    if not limiter.sem.acquire(timeout=SEM_WAIT):
                         raise public.Rejected(503, "busy", "目前檢測數已滿，請稍後再試")
                     try:
                         res = scan.tls_one(addr, port, sni=host, label=f"{host}:{port}", profile=profile)

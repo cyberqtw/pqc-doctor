@@ -15,20 +15,52 @@ inputs:
   output-dir:
     description: Directory in the workspace for report files (created if missing)
     default: pqc-doctor-out
+  summary:
+    description: >-
+      Write the Markdown report of scan, ssh, ike and diff to the job summary (true or false).
+      Skipped when args already contain --md. Target names become visible to everyone who can read the workflow run.
+    default: "true"
   image:
     description: Container image to run
-    default: ghcr.io/cyberqtw/pqc-doctor:0.6.3
+    default: ghcr.io/cyberqtw/pqc-doctor:0.7.0
+outputs:
+  exit-code:
+    description: pqc-doctor exit code (0 passed, 1 runtime error, 2 usage error, 3 a --fail-on condition matched)
+    value: ${{ steps.run.outputs.exit-code }}
+  report-dir:
+    description: Directory with the report files, relative to the workspace
+    value: ${{ inputs.output-dir }}
 runs:
   using: composite
   steps:
-    - shell: bash
+    - id: run
+      shell: bash
       env:
         PQC_ARGS: ${{ inputs.args }}
         PQC_OUT: ${{ inputs.output-dir }}
+        PQC_SUMMARY: ${{ inputs.summary }}
         PQC_IMAGE: ${{ inputs.image }}
       run: |
         set -euo pipefail
         out="$GITHUB_WORKSPACE/$PQC_OUT"
-        mkdir -p "$out" && chmod 777 "$out"   # the image runs as uid 1000, the runner as another uid
-        read -r -a argv <<< "$PQC_ARGS"        # whitespace split only: no globbing, no command substitution
-        docker run --rm -e LANG="${LANG:-C.UTF-8}" -v "$GITHUB_WORKSPACE:/work:ro" -v "$out:/out" -w /out "$PQC_IMAGE" "${argv[@]}"
+        sum="$(mktemp -d "$RUNNER_TEMP/pqc-doctor-XXXXXX")"   # the runner cleans RUNNER_TEMP after the job
+        mkdir -p "$out" && chmod 777 "$out" "$sum"   # the image runs as uid 1000, the runner as another uid
+        read -r -a argv <<< "$PQC_ARGS"               # whitespace split only: no globbing, no command substitution
+        want=false
+        if [ "$PQC_SUMMARY" = "true" ]; then
+          for a in "${argv[@]}"; do
+            case "$a" in
+              scan|ssh|ike|diff) want=true ;;
+              --md|--md=*) want=false; break ;;
+            esac
+          done
+        fi
+        if [ "$want" = true ]; then argv+=(--md /summary/report.md); fi
+        code=0
+        docker run --rm -e LANG="${LANG:-C.UTF-8}" -v "$GITHUB_WORKSPACE:/work:ro" -v "$out:/out" -v "$sum:/summary" -w /out \
+          "$PQC_IMAGE" "${argv[@]}" || code=$?
+        if [ -f "$sum/report.md" ]; then
+          head -c 900000 "$sum/report.md" >> "$GITHUB_STEP_SUMMARY"   # GitHub accepts at most 1 MiB per step
+        fi
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+        exit "$code"

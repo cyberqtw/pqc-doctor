@@ -2,10 +2,12 @@
 
 [繁體中文](README.zh-TW.md) | **English**
 
+[![ci](https://github.com/cyberqtw/pqc-doctor/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/cyberqtw/pqc-doctor/actions/workflows/ci.yml) [![self-check](https://github.com/cyberqtw/pqc-doctor/actions/workflows/self-check.yml/badge.svg?branch=main)](https://github.com/cyberqtw/pqc-doctor/actions/workflows/self-check.yml)
+
 Checks whether TLS and SSH services support post-quantum key exchange (ML-KEM), and gives **lab-tested** remediation steps and verification commands for the detected server software.
 It can also produce the algorithm inventory asked for by the NSA advisory of 2026-12-02, "Immediate Actions to Push Toward Post-Quantum", and optionally check CNSA 2.0.
 
-Status: v0.5.0 (results mapped to the NSA six-step guidance with an action per target; inventory tracking columns for certificate expiry, owner and priority; `--profile cnsa2` also checks weaker curves, ffdhe, TLS 1.2 suites outside CNSA 1.0 and TLS 1.0/1.1; passive analysis covers SSH KEXINIT and QUIC; container image on GHCR for the CLI and the MCP server). License: Apache-2.0.
+Status: v0.7.0 (handshake modes run in parallel and unreachable targets are reported in about 10 seconds; connections that break only when the ClientHello carries an ML-KEM key share are reported separately; the GitHub Action writes a job summary). Earlier versions are described in the [releases](https://github.com/cyberqtw/pqc-doctor/releases). License: Apache-2.0.
 
 - Online checker: https://pqc.cyberq.tw/ (no installation; checks port 443 of one domain at a time; this project's `serve --public`, operated by CyberQ)
 - Container image: `ghcr.io/cyberqtw/pqc-doctor` (amd64 and arm64, built by `.github/workflows/image.yml` for every release tag). `X.Y.Z` tags never change; `latest`, `X.Y` and `X.Y.Z-YYYYMMDD` are rebuilt from the latest release on the 1st of every month (`image-refresh.yml`) to pick up Alpine security updates
@@ -104,16 +106,16 @@ jobs:
   pqc:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: cyberqtw/pqc-doctor@v0.6.3
+      - uses: actions/checkout@v7
+      - uses: cyberqtw/pqc-doctor@v0.7.0
         with:
           args: scan -f /work/targets.txt --fail-on no-mlkem,cert-days=21 --html report.html --inventory inventory.csv
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with: {name: pqc-doctor, path: pqc-doctor-out}
 ```
 
-The repository is mounted read-only at `/work`; reports go to `output-dir` (default `pqc-doctor-out`). Arguments are split on whitespace only. To fail only when something got worse, keep the previous `--json` report and run `diff old.json new.json --fail-on regressed` as a second step. GitHub-hosted runners can only reach public targets; use a self-hosted runner for internal ones.
+The repository is mounted read-only at `/work`; reports go to `output-dir` (default `pqc-doctor-out`). Arguments are split on whitespace only. From 0.7.0 the Markdown report of `scan`, `ssh`, `ike` and `diff` also goes to the job summary (`summary: false` turns it off, for example when target names must not be visible in the run), and the outputs `exit-code` and `report-dir` are available to later steps. To fail only when something got worse, keep the previous `--json` report and run `diff old.json new.json --fail-on regressed` as a second step. GitHub-hosted runners can only reach public targets; use a self-hosted runner for internal ones.
 
 ### Public mode (`serve --public`)
 
@@ -132,7 +134,7 @@ A web service for the Internet. It checks port 443 of one domain at a time and c
 | Audit log | `--audit-dir`, one JSONL file per day (time, source IP, domain, profile, status code, reason or result), kept for `--retention-days` days (default 30) |
 | Language | By the browser's Accept-Language: Chinese (Traditional or Simplified) shows Traditional Chinese, every other language shows English; switchable at the top of the page (`?lang=zh`, `?lang=en`). Reports, error messages and remediation steps all have English versions (the `[en]` table of each knowledge base entry) |
 | Layout and branding | Every page has a header (language switch, GitHub link) and a footer (GitHub, terms, version). `--brand-name` and `--brand-url` show the operator in the header and footer and link back to its site; the `--brand-dir` directory holds `logo.(png\|jpg\|webp)` (header and favicon) and `og.png` (1200×630 social preview image, which `site/make_og.py` can generate), served at `/static/<file name>`; `--public-url https://pqc.example.com` makes og:url and og:image absolute. The assets are not part of the repository; nothing is shown when they are not configured |
-| Other | Only POST forms start a check; GET and HEAD work for the home page, terms and static files; `--base-path /pqc` mounts it under a sub-path; the terms and privacy notice are at `/terms`, with the contact set by `--contact`; `--research-ua "<User-Agent>"` adds a `/research` page that explains the operator's weekly research scan, shows that User-Agent and how to opt out; HTTP requests use the User-Agent `pqc-doctor/<version> (+https://github.com/cyberqtw/pqc-doctor)` |
+| Other | Only POST forms start a check; GET and HEAD work for the home page, terms and static files; `--base-path /pqc` mounts it under a sub-path; the terms and privacy notice are at `/terms`, with the contact set by `--contact`; with `--public-url` the service also answers `/robots.txt`, `/sitemap.xml` and `/.well-known/security.txt`, and sends HSTS when that URL is https; `--research-ua "<User-Agent>"` adds a `/research` page that explains the operator's weekly research scan, shows that User-Agent and how to opt out; HTTP requests use the User-Agent `pqc-doctor/<version> (+https://github.com/cyberqtw/pqc-doctor)` |
 
 ```bash
 docker run -d -p 127.0.0.1:8792:8792 -e PQC_TURNSTILE_SECRET=<secret> -v $PWD/audit:/audit \
@@ -152,6 +154,7 @@ For testing you can use the Turnstile test keys published by Cloudflare (always 
 | `verdict.kex` | `pqc_default` ML-KEM negotiated by default / `pqc_not_preferred` supported but the server picks a classical group / `pqc_supported` supported but the default-mode handshake failed / `draft_kyber` / `no_pqc` / `unreachable` |
 | `verdict.protocol_floor` | `tls13` / `tls12` (TLS 1.2 cannot carry hybrid groups) |
 | `verdict.hrr` | `upgrade_via_hrr` / `accepts_classical_share` (supported but no HRR; passive inventories get this wrong) / `inconclusive` / `n/a` |
+| `verdict.large_hello` | From 0.7.0, `true` when handshakes carrying an ML-KEM key share time out or are closed without a TLS alert while smaller ones succeed, also after a retry. A device on the path or the server probably cannot handle a ClientHello split across TCP segments. `verdict.kex` stays `no_pqc`, and the finding `large_hello` replaces `no_mlkem` |
 | SSH `verdict.kex` | `pqc_mlkem` / `pqc_sntrup_only` / `no_pqc` |
 | SSH `verdict.hostkey` | `pqc` (offers ssh-mldsa44-ed25519) / `transitional` / `flagged` |
 | `verdict.inventory.non_cnsa` | Items approved by neither CNSA 1.0 nor CNSA 2.0 |
@@ -181,15 +184,16 @@ The wording rules follow `extrahop-pqc-tls-readiness` from ExtraHop `agent-skill
 
 The knowledge base is in `pqc_doctor/remedies/*.toml`. Entries with `verified = false` are left out of recommendations (shown only with `--include-unverified`).
 
-`lab/run_matrix.py` starts 84 cases in a local docker network: for each piece of software, "old library or old version", "new version defaults", "classical list hard-coded" and "remediation snippet applied",
+`lab/run_matrix.py` starts 86 cases in a local docker network: for each piece of software, "old library or old version", "new version defaults", "classical list hard-coded" and "remediation snippet applied",
 plus checks that the snippet fails on OpenSSL 3.0, the CNSA 2.0 snippets, TLS 1.2 DHE detection, the weaker-option checks, OpenSSH 10.6 ML-DSA host keys, Postfix and Dovecot over STARTTLS, and strongSwan IKEv2. Re-run it after changing the knowledge base:
 
 ```bash
 python3 lab/run_matrix.py            # everything
 python3 lab/run_matrix.py --only nginx --keep
+python3 lab/run_matrix.py --jobs 8   # cases run in parallel, 4 at a time by default
 ```
 
-Result on 2026-12-04: 84/84 passed (`lab/results-20261204.json`, including 9 STARTTLS cases added for 0.5.1 and 9 strongSwan IKEv2 cases added for 0.6.0; 59 cases on 2026-12-03 in `lab/results-20261203.json`, 38 cases on 2026-11-24 in `lab/results-20261124.json`). Pitfalls found during testing are written into the knowledge base, for example:
+Result on 2027-01-01: 86/86 passed (`lab/results-20270101.json`, including two cases for large ClientHellos added for 0.7.0; 84 cases on 2026-12-04 in `lab/results-20261204.json`, including 9 STARTTLS cases added for 0.5.1 and 9 strongSwan IKEv2 cases added for 0.6.0; 59 cases on 2026-12-03 in `lab/results-20261203.json`, 38 cases on 2026-11-24 in `lab/results-20261124.json`). Pitfalls found during testing are written into the knowledge base, for example:
 
 - On Ubuntu 24.04, Apache with `SSLOpenSSLConfCmd Groups X25519MLKEM768...` still passes `apachectl configtest` with Syntax OK, but fails to start.
 - OpenSSH 9.9 supports mlkem768x25519 but still puts sntrup761 first by default.

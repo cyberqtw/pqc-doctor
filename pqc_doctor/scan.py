@@ -102,7 +102,7 @@ def tls_one(host, port=443, sni=None, label=None, include_unverified=False, time
     if starttls and not label:
         label = f"{starttls}://{host}:{port}"
     r = probe_tls.probe(host, port, sni, label, timeout=timeout, profile=profile, starttls=starttls)
-    fp = fingerprint.service(host, port, sni, r.get("cert"), starttls)
+    fp = fingerprint.service(host, port, sni, r.get("cert"), starttls, reachable=not r.get("tcp_error"))
     v = verdict.tls(r, fp)
     rec = remedies.recommend_tls(v, fp, include_unverified)
     return i18n.annotate({"type": "tls", **r, **_tags(tags), "fingerprint": fp, "verdict": v, **rec})

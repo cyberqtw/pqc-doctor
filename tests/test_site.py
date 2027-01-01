@@ -104,6 +104,16 @@ class T(unittest.TestCase):
                 self.assertIn("href='guidance.html'", nav)
                 self.assertIn("href='mcp.html'", nav)
 
+    def test_canonical(self):
+        root = "https://cyberqtw.github.io/pqc-doctor/"
+        for path, pub in (("index.html", ""), ("mcp.html", "mcp.html"), ("remedies/index.html", "remedies/"),
+                          ("remedies/nginx.html", "remedies/nginx.html")):
+            for prefix in ("", "en/"):
+                p = (self.dest / prefix / path).read_text()
+                self.assertIn(f"<link rel='canonical' href='{root}{prefix}{pub}'>", p)
+                self.assertIn(f"hreflang='zh-Hant' href='{root}{pub}'", p)
+                self.assertIn(f"hreflang='en' href='{root}en/{pub}'", p)
+
     def test_header_logo(self):
         """專案網站與線上版共用深色頁首；logo 是專案自己的 SVG，不含品牌素材。"""
         self.assertTrue((self.dest / "logo.svg").is_file())

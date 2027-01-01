@@ -61,8 +61,11 @@ def tls(r, fp=None):
     any_ok = any(x.get("ok") for x in (d, p, c, h))
     if not any_ok:
         err = d.get("error") or c.get("error")
-        fs = [_f("info", "unreachable", f"四種模式都無法握手：{err}", err=str(err))]
-        if not r.get("sni"):
+        if r.get("tcp_error"):
+            fs = [_f("info", "unreachable", f"TCP 連線失敗，沒有進行 TLS 握手：{err}", err=str(err), proto="tcp")]
+        else:
+            fs = [_f("info", "unreachable", f"所有模式都無法握手：{err}", err=str(err))]
+        if not r.get("sni") and not r.get("tcp_error"):
             fs.append(_f("info", "no_sni", "以 IP 掃描且沒有帶 SNI。部分伺服器（例如 Caddy、多站台的 nginx）沒有 SNI 會直接回 internal error，請把網域名稱填進 SNI 再試。"))
         return {"kex": "unreachable", "kex_label": KEX_LABEL["unreachable"], "protocol_floor": None,
                 "hrr": None, "cert": None, "findings": fs, "nsa": nsa.classify(fs, unreachable=True)}
@@ -83,7 +86,12 @@ def tls(r, fp=None):
 
     if floor == "tls12":
         findings.append(_f("high", "tls12_floor", "伺服器只協商 TLS 1.2。TLS 1.2 無法承載混合 ML-KEM 群組，必須先升級到 TLS 1.3。"))
-    if kex == "no_pqc" and floor == "tls13":
+    large = kex == "no_pqc" and bool(r.get("large_hello"))
+    if large:
+        findings.append(_f("high", "large_hello", "帶 ML-KEM 的 ClientHello 送出後連線就逾時或中斷，沒有收到 TLS alert；較小的傳統 ClientHello 可以握手，重試後仍相同。"
+                           "疑似路徑上的防火牆、負載平衡器、TLS 檢查設備或伺服器無法處理拆成多個 TCP 區段的 ClientHello（約 1.5 KB），因此無法判斷伺服器本身是否支援 ML-KEM。"
+                           "已預設送出 ML-KEM 的瀏覽器也可能連不上或變慢，請優先檢查這些設備的韌體與設定。"))
+    if kex == "no_pqc" and floor == "tls13" and not large:
         findings.append(_f("high", "no_mlkem", "TLS 1.3 已啟用但不接受 X25519MLKEM768。通常是 TLS 函式庫太舊（OpenSSL 3.5 以前、Go 1.24 以前）或群組清單被明確寫死。混合金鑰交換的群組定義見 RFC 10024。"))
     if kex == "pqc_not_preferred":
         findings.append(_f("medium", "not_preferred", "只提供 ML-KEM 時可以握手，但用戶端同時提供傳統群組時伺服器選了傳統群組。檢查伺服器端群組優先順序設定。"))
@@ -163,6 +171,8 @@ def tls(r, fp=None):
     pqc_groups = sorted({x.get("group") for x in m.values() if x.get("ok") and x.get("group_class") == "mlkem"})
     v = {"kex": kex, "kex_label": KEX_LABEL[kex], "protocol_floor": floor, "hrr": hrr,
          "negotiated_default": d.get("group"), "cert": cert or None, "findings": findings}
+    if large:
+        v["large_hello"] = True
 
     weak = []
     if r.get("profile") == "cnsa2":

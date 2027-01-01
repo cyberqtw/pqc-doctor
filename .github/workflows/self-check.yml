@@ -1,0 +1,19 @@
+name: self-check
+
+# 用本專案的 Action 每週檢查線上檢測服務：失去 ML-KEM 或憑證 14 天內到期時失敗
+on:
+  schedule:
+    - cron: "23 2 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pqc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: cyberqtw/pqc-doctor@v0.7.0
+        with:
+          args: scan pqc.cyberq.tw --fail-on no-mlkem,cert-days=14
